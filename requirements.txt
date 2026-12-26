@@ -1,0 +1,7 @@
+PySide6
+mss
+opencv-python
+numpy
+keyboard
+pyinstaller
+pyperclip

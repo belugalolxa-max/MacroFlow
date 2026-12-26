@@ -1,0 +1,125 @@
+{
+  "nodes": [
+    {
+      "id": "start",
+      "type": "Trigger",
+      "x": 258.0,
+      "y": -53.0,
+      "params": {
+        "hotkey": "0",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "d01cf7d4",
+      "type": "Mouse Click",
+      "x": 257.0,
+      "y": 473.0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 1184,
+        "y": 711,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "a370ba06",
+      "type": "Mouse Click",
+      "x": 258.0,
+      "y": 52.0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 1442,
+        "y": 1002,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "474a73d2",
+      "type": "Mouse Click",
+      "x": 256.0,
+      "y": 260.0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 1190,
+        "y": 660,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "0a43dc5e",
+      "type": "Delay",
+      "x": 255.0,
+      "y": 158.0,
+      "params": {
+        "min": 2,
+        "max": 4
+      }
+    },
+    {
+      "id": "2b715110",
+      "type": "Delay",
+      "x": 260.0,
+      "y": 364.0,
+      "params": {
+        "min": 2,
+        "max": 4
+      }
+    }
+  ],
+  "links": [
+    [
+      "2b715110",
+      "out",
+      "d01cf7d4",
+      "B",
+      "T"
+    ],
+    [
+      "474a73d2",
+      "out",
+      "2b715110",
+      "B",
+      "B"
+    ],
+    [
+      "0a43dc5e",
+      "out",
+      "474a73d2",
+      "B",
+      "T"
+    ],
+    [
+      "a370ba06",
+      "out",
+      "0a43dc5e",
+      "B",
+      "T"
+    ],
+    [
+      "start",
+      "out",
+      "a370ba06",
+      "B",
+      "T"
+    ]
+  ]
+}
