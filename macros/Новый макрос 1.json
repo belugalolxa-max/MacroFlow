@@ -1,0 +1,70 @@
+{
+  "nodes": [
+    {
+      "id": "75ee3e64",
+      "type": "Mouse Click",
+      "x": 637.458552183767,
+      "y": 193.90867517290468,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "ddcb6e8e",
+      "type": "Delay",
+      "x": 365.2553733107443,
+      "y": 199.15191758161166,
+      "params": {
+        "min": 500,
+        "max": 800
+      }
+    },
+    {
+      "id": "58f55cd2",
+      "type": "Trigger",
+      "x": 45.24604184763854,
+      "y": 199.27307221281018,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    }
+  ],
+  "links": [
+    [
+      "ddcb6e8e",
+      "out",
+      "75ee3e64",
+      "R",
+      "L",
+      {
+        "mode": "inf",
+        "count": 3,
+        "delay": 50
+      }
+    ],
+    [
+      "75ee3e64",
+      "out",
+      "ddcb6e8e",
+      "B",
+      "B"
+    ],
+    [
+      "58f55cd2",
+      "out",
+      "ddcb6e8e",
+      "R",
+      "L"
+    ]
+  ]
+}

@@ -1,22 +1,46 @@
-import os
+import os, re
 from pathlib import Path
 import cv2, numpy as np
-from PySide6.QtCore import Qt, QTimer, QDir, QStandardPaths
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import Qt, QTimer, QDir, QStandardPaths, QPoint, QRectF
+from PySide6.QtGui import QImage, QPixmap, QPainter, QColor, QRegion
 from PySide6.QtWidgets import *
 from ui.icons import icon
 from ui.i18n import T
 from ui.cursor import cur
+from core.templates import TEMPLATES, used_keys, free_key
 
-def blurred(pixmap):
-    ratio = pixmap.devicePixelRatio()
-    img = pixmap.toImage().convertToFormat(QImage.Format_RGB888)
+BASE = QColor("#16181D")
+SHADE = QColor(12, 14, 18, 150)
+
+def snapshot(shell):
+    """Снимок фона в обычной памяти, без чтения OpenGL-буфера и системной светлой подложки."""
+    ratio = shell.devicePixelRatioF()
+    img = QImage(shell.size() * ratio, QImage.Format_RGB32)
+    img.setDevicePixelRatio(ratio)
+    img.fill(BASE)
+    g = QPainter(img)
+    g.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+    canvas = shell.canvas
+    view = canvas.viewport()
+    # сетка, ноды и нити рисуются прямо из сцены: QOpenGLWidget не участвует
+    canvas.render(g, QRectF(view.rect().translated(view.mapTo(shell, QPoint()))), view.rect())
+    panels = [w for w in canvas.children() if isinstance(w, QWidget) and w is not view]
+    for w in (*panels, shell.title, shell.title.burger):
+        if w.isVisible() and not isinstance(w, QScrollBar) and not w.objectName().startswith("qt_"):
+            w.render(g, w.mapTo(shell, QPoint()), QRegion(), QWidget.DrawChildren)
+    g.end()
+    return img
+
+def blurred(img):
+    """Размытие на четверти разрешения: быстро даже на 4K."""
+    ratio = img.devicePixelRatio()
+    img = img.convertToFormat(QImage.Format_RGB888)
     w, h, line = img.width(), img.height(), img.bytesPerLine()
     arr = np.frombuffer(img.constBits(), np.uint8).reshape(h, line)[:, :w * 3].reshape(h, w, 3)
-    arr = cv2.GaussianBlur(np.ascontiguousarray(arr), (0, 0), 7 * ratio)
-    out = QPixmap.fromImage(QImage(arr.data, w, h, w * 3, QImage.Format_RGB888).copy())
-    out.setDevicePixelRatio(ratio)
-    return out
+    small = cv2.resize(np.ascontiguousarray(arr), (max(1, w // 4), max(1, h // 4)), interpolation=cv2.INTER_AREA)
+    small = cv2.GaussianBlur(small, (0, 0), 1.3 * ratio, borderType=cv2.BORDER_REPLICATE)
+    h, w = small.shape[:2]
+    return QPixmap.fromImage(QImage(small.data, w, h, w * 3, QImage.Format_RGB888).copy())
 
 class Modal(QWidget):
     """Встроенное модальное окно поверх размытого интерфейса."""
@@ -24,16 +48,13 @@ class Modal(QWidget):
         if win.panel:
             win.panel.close_panel()
         win.close_popup()
-        shot = win.shell.grab()
+        shot = blurred(snapshot(win.shell))
         super().__init__(win)
         self.win, self.card = win, None
         win.panel = self
-        self.bg = QLabel(self, scaledContents=True)
-        self.bg.setPixmap(blurred(shot))
+        self.shot, self.back = shot, None  # back: готовый фон под текущий размер
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
         win.shell.setEnabled(False)  # клавиши и Tab не уходят на фон
-        self.shade = QWidget(self)
-        self.shade.setAttribute(Qt.WA_StyledBackground)
-        self.shade.setStyleSheet("background:rgba(10,12,16,0.65)")
         self.card = QFrame(self, objectName="modal")
         self.card.setFixedSize(w, h)
         self.box = QVBoxLayout(self.card)
@@ -51,8 +72,18 @@ class Modal(QWidget):
 
     def resizeEvent(self, e):
         if self.card:
-            self.bg.setGeometry(self.rect()); self.shade.setGeometry(self.rect())
             self.card.move((self.width() - self.card.width()) // 2, (self.height() - self.card.height()) // 2)
+
+    def paintEvent(self, _):
+        ratio = self.devicePixelRatioF()
+        size = self.size() * ratio
+        if self.back is None or self.back.size() != size:  # блюр и затемнение считаются один раз, не каждый кадр
+            self.back = self.shot.scaled(size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            self.back.setDevicePixelRatio(ratio)
+            g = QPainter(self.back)
+            g.fillRect(self.rect(), SHADE)
+            g.end()
+        QPainter(self).drawPixmap(0, 0, self.back)
 
     def mousePressEvent(self, e):
         if not self.card.geometry().contains(e.position().toPoint()):
@@ -70,7 +101,7 @@ class Modal(QWidget):
 
 class Dialog(Modal):
     """Ввод имени (value), подтверждение или сообщение. on_ok(text) может вернуть False."""
-    def __init__(self, win, title, text="", value=None, on_ok=None, ok_text="OK", danger=False):
+    def __init__(self, win, title, text="", value=None, on_ok=None, ok_text="OK", danger=False, cancel_text="Cancel"):
         super().__init__(win, title)
         long = "\n" in text and on_ok is not None and value is None
         label = QLabel("" if long else text, wordWrap=True)
@@ -93,7 +124,7 @@ class Dialog(Modal):
                 label.setText(T("Name is empty or already used"))
         row = QHBoxLayout(); row.addStretch()
         if on_ok:
-            row.addWidget(self.button(T("Cancel"), self.close_panel))
+            row.addWidget(self.button(T(cancel_text), self.close_panel))
         confirm = self.button(ok_text, ok)
         if danger:
             confirm.setObjectName("danger")
@@ -190,3 +221,72 @@ class FileDialog(Modal):
         if not self.chosen and self.cancelled:
             callback, self.cancelled = self.cancelled, None
             QTimer.singleShot(0, callback)
+
+CARD = """QPushButton#template{background:rgba(255,255,255,10);border:1px solid rgba(255,255,255,32);border-radius:10px}
+QPushButton#template:hover{background:rgba(255,255,255,22)}
+QPushButton#template:checked{background:rgba(56,189,248,30);border:1px solid #38BDF8}
+QPushButton#template QLabel{background:transparent;border:0}"""
+
+class NewMacroDialog(Modal):
+    """Имя и шаблон нового макроса. done(name, kind, key)."""
+    def __init__(self, win, macros, done):
+        super().__init__(win, T("New Macro"), 560, 370)
+        self.macros, self.done, self.typed = macros, done, False
+        self.edit = QLineEdit(placeholderText=T("Macro name"))
+        self.edit.textEdited.connect(lambda text: setattr(self, "typed", bool(text.strip())))
+        self.edit.returnPressed.connect(self.accept)
+        self.box.addWidget(self.edit)
+        self.box.addWidget(QLabel(T("Choose Template")))
+        grid = QGridLayout(); grid.setSpacing(8)
+        self.group, used = QButtonGroup(self), used_keys(macros, win.cfg)
+        for i, (kind, ico, title, text, preferred) in enumerate(TEMPLATES):
+            key = free_key(preferred, used) if preferred else ""
+            card = self.button("", lambda k=kind, t=title, h=key: self.select(k, t, h))
+            card.setObjectName("template"); card.setStyleSheet(CARD)
+            card.setCheckable(True); card.setFixedSize(262, 76)
+            self.group.addButton(card)
+            row = QHBoxLayout(card); row.setContentsMargins(10, 8, 8, 8); row.setSpacing(10)
+            image = QLabel(); image.setPixmap(icon(ico, "#38BDF8").pixmap(24, 24))
+            column = QVBoxLayout(); column.setSpacing(2)
+            name = QLabel(T(title)); name.setStyleSheet("font-weight:600")
+            about = QLabel(T(text).format(key=key or "—")); about.setStyleSheet("font-size:11px;color:#9aa3b5")
+            column.addWidget(name); column.addWidget(about)
+            row.addWidget(image); row.addLayout(column, 1)
+            for part in (image, name, about):
+                part.setAttribute(Qt.WA_TransparentForMouseEvents)
+            grid.addWidget(card, i // 2, i % 2)
+            if kind == "empty":
+                card.setChecked(True)
+        self.box.addLayout(grid)
+        self.note = QLabel()
+        self.box.addWidget(self.note)
+        row = QHBoxLayout(); row.addStretch()
+        row.addWidget(self.button(T("Cancel"), self.close_panel))
+        row.addWidget(self.button(T("Create"), self.accept))
+        self.box.addStretch(); self.box.addLayout(row)
+        self.select("empty", "Empty Canvas", "")
+
+    def select(self, kind, title, key):
+        self.kind, self.key = kind, key
+        if not self.typed:  # своё имя пользователя не трогаем
+            base = T("New Macro" if kind == "empty" else title)
+            n = 1
+            while (self.macros / f"{base} {n}.json").exists():
+                n += 1
+            self.edit.setText(f"{base} {n}")
+            self.edit.selectAll()
+        self.edit.setFocus()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter):
+            return self.accept()
+        super().keyPressEvent(e)
+
+    def accept(self):
+        name = re.sub(r'[\\/:*?"<>|]', "", self.edit.text()).strip()
+        if not name or (self.macros / f"{name}.json").exists():
+            return self.note.setText(T("Name is empty or already used"))
+        if self.win.panel is not self:  # уже закрывается: не создавать дважды
+            return
+        self.close_panel()
+        self.done(name, self.kind, self.key)

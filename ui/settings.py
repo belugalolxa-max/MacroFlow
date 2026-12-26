@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import *
 from ui.i18n import T
@@ -23,20 +23,31 @@ class Toggle(QCheckBox):
         g.setBrush(QColor("white"))
         g.drawEllipse(QRectF(23 if self.isChecked() else 3, 3, 18, 18))
 
+class LangSwitch(QWidget):
+    """Сегментный переключатель [ English | Русский ]: без выпадающего списка, выбор в один клик."""
+    def __init__(self, current, changed):
+        super().__init__()
+        row = QHBoxLayout(self); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(4)
+        self.group = QButtonGroup(self)
+        for code, text in (("en", "English"), ("ru", "Русский")):
+            b = QPushButton(text, objectName="segment")
+            b.setCheckable(True); b.setChecked(code == current); b.setCursor(cur("hand"))
+            # отложенно: смена языка пересоздаёт окно настроек вместе с этой кнопкой
+            b.clicked.connect(lambda _=False, c=code: c != current and QTimer.singleShot(0, lambda: changed(c)))
+            self.group.addButton(b); row.addWidget(b, 1)
+
 class SettingsOverlay(Modal):
     def __init__(self, win, tab=0):
-        super().__init__(win, T("Settings"), 580, 360)
+        super().__init__(win, T("Settings"), 580, 400)
         tabs = QTabWidget()
         self.box.addWidget(tabs)
         def page(title):
             w = QWidget(); tabs.addTab(w, T(title)); return QFormLayout(w)
         cfg = win.cfg
         f = page("General")
-        lang = QComboBox(); lang.setView(QListView()); lang.addItem("English", "en"); lang.addItem("Русский", "ru")
-        lang.setCurrentIndex(lang.findData(cfg["lang"]))
-        lang.activated.connect(lambda _: win.set_cfg("lang", lang.currentData()))
-        f.addRow(T("Language"), lang)
+        f.addRow(T("Language"), LangSwitch(cfg["lang"], lambda code: win.set_cfg("lang", code)))
         f.addRow(T("Start with Windows"), Toggle(cfg["autostart"], lambda v: win.set_cfg("autostart", v)))
+        f.addRow(T("Highlight Execution"), Toggle(cfg["highlight"], lambda v: win.set_cfg("highlight", v)))
         f.addRow(T("Show grid"), Toggle(cfg["grid"], lambda v: win.set_cfg("grid", v)))
         size = QSpinBox(minimum=12, maximum=64, value=cfg["step"])
         size.valueChanged.connect(lambda v: win.set_cfg("step", v))
@@ -44,6 +55,8 @@ class SettingsOverlay(Modal):
         f = page("Hotkeys")
         key = HotkeyRecorderButton(cfg["stop"], lambda v: win.set_cfg("stop", v))
         f.addRow(T("Panic key"), key)
+        f.addRow(T("Record key"), HotkeyRecorderButton(cfg["record"], lambda v: win.set_cfg("record", v)))
+        f.addRow(T("Auto-loop recorded chain"), Toggle(cfg["autoloop"], lambda v: win.set_cfg("autoloop", v)))
         f = page("Performance")
         tick = QSpinBox(minimum=1, maximum=1000, value=cfg["tick"])
         tick.valueChanged.connect(lambda v: win.set_cfg("tick", v))

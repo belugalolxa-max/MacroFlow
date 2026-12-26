@@ -8,6 +8,7 @@ from ui.icons import renderer
 from ui import fonts
 from ui.tooltip import tips
 from ui.i18n import T
+from ui.loop import RING, color_at, blend, slices, stroke, pulse
 
 DELAY = [("min", "Delay from, ms", 500), ("max", "Delay to, ms", 800)]
 BTN = ("button", "Button", "Left", ["Left", "Right", "Middle", "X1", "X2"])
@@ -131,7 +132,7 @@ class Node(QGraphicsItem):
 
     def __init__(self, data):
         super().__init__()
-        self.data_, self.links, self.active = data, [], False
+        self.data_, self.links, self.active, self.glow = data, [], False, 0.0
         data["params"] = {**defaults(data["type"]), **data["params"]}
         self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setPos(data["x"], data["y"])
@@ -201,7 +202,8 @@ class Node(QGraphicsItem):
                 continue
             if key == "image":
                 v = v.replace("\\", "/").split("/")[-1][:14]
-            lines.append(f"{T(label)}: {T(str(v))[:18]}")
+            text = T(str(v)) if extra and isinstance(extra[0], list) else str(v)  # свой текст пользователя не переводим
+            lines.append(f"{T(label)}: {text[:18]}")
         if "x" in p and p.get("target", "Coords") == "Coords":
             lines.insert(0, f"X: {p['x']}, Y: {p['y']}")
         if p.get("unset") and p.get("target") != "Found image" and p.get("what") != "Image":
@@ -216,8 +218,13 @@ class Node(QGraphicsItem):
         box = QRectF(0, 0, self.W, self.H)
         g.setBrush(QColor("#1d2026")); g.setPen(Qt.NoPen); g.drawRoundedRect(box, 10, 10)
         g.setBrush(fill)
-        g.setPen(QPen(QColor("white") if self.active else color, 3.5 if self.active or self.isSelected() else 1.3))
+        g.setPen(QPen(color, 3.5 if self.isSelected() else 1.3))
         g.drawRoundedRect(box, 10, 10)
+        if self.glow:  # неоновый ореол: только векторные обводки, без эффектов и кэша
+            g.setBrush(Qt.NoBrush)
+            for width, alpha in ((16, 30), (11, 55), (7, 95), (3, 255)):
+                g.setPen(QPen(QColor(0, 255, 200, round(alpha * self.glow)), width))
+                g.drawRoundedRect(box, 10, 10)
         top3 = 14 if len(self.outputs()) == 3 else 0
         kind = self.data_["type"]
         name = T(NAMES.get(kind, kind))
@@ -352,7 +359,8 @@ def wire(a, sa, b, sb, src, dst=None):
 class Link(QGraphicsPathItem):
     def __init__(self, src, port, dst, ss=None, ds="L", loop=None):
         super().__init__()
-        self.loop, self.ring, self.hot, self.phase = loop, None, False, 0
+        self.loop, self.ring, self.hot, self.phase = loop, None, False, 0  # phase: пройденный путь анимации, px
+        self.waits = []  # ноды Delay внутри кольца (только у замыкающей нити)
         self.setAcceptHoverEvents(True)
         self.src, self.port, self.dst = src, port, dst
         self.ss, self.ds = ss or src.side_of(port), ds
@@ -362,6 +370,7 @@ class Link(QGraphicsPathItem):
         self.refresh()
 
     def refresh(self):
+        self.tiles = self.parts = None
         self.setPath(wire(self.src.mapToScene(self.src.anchor(self.ss)), self.ss,
                           self.dst.mapToScene(self.dst.anchor(self.ds)), self.ds, self.src.card(), self.dst.card()))
 
@@ -380,6 +389,19 @@ class Link(QGraphicsPathItem):
         r.moveCenter(self.path().pointAtPercent(0.5))
         return r
 
+    def animate(self):
+        """Помечает грязной только узкую полосу вдоль нити и бейдж, а не весь её прямоугольник."""
+        if self.tiles is None:
+            path = self.path()
+            count = max(1, int(path.length() // 48) + 1)
+            pts = [path.pointAtPercent(i / (count * 2)) for i in range(count * 2 + 1)]
+            self.tiles = [QRectF(pts[i], pts[i + 1]).normalized().united(QRectF(pts[i + 1], pts[i + 2]).normalized())
+                          .adjusted(-10, -10, 10, 10) for i in range(0, count * 2, 2)]
+        for tile in self.tiles:
+            self.update(tile)
+        if self.cycle:
+            self.update(self.badge().adjusted(-4, -4, 4, 4))
+
     def boundingRect(self):
         r = super().boundingRect().adjusted(-10, -10, 10, 10)
         return r.united(self.badge().adjusted(-4, -4, 4, 4)) if self.cycle else r
@@ -396,26 +418,33 @@ class Link(QGraphicsPathItem):
 
     def paint(self, g, opt, widget=None):
         g.setBrush(Qt.NoBrush)
-        color = QColor("#00E5FF" if self.cycle else TYPES[self.src.data_["type"]][0])
+        path = self.path()
+        if self.parts is None:
+            self.parts = slices(path)
+        length, points, parts = self.parts
+        if self.cycle:
+            color = lambda d: color_at(RING, d, self.phase)
+        else:
+            color = blend(TYPES[self.src.data_["type"]][0], TYPES[self.dst.data_["type"]][0], length)
         if self.isSelected():
-            color = QColor("white")
+            color = lambda d: QColor("white")
         if self.hot:  # свечение под активной нитью
-            glow = QColor(color); glow.setAlpha(60)
-            g.setPen(QPen(glow, 10, Qt.SolidLine, Qt.RoundCap)); g.drawPath(self.path())
-        g.setPen(QPen(color, 3)); g.drawPath(self.path())
-        if not (self.cycle or self.hot):
-            return
-        flow = QPen(QColor(255, 255, 255, 230 if self.hot else 140), 2, Qt.CustomDashLine, Qt.RoundCap)
-        flow.setDashPattern([3, 9]); flow.setDashOffset(-self.phase)
-        g.setPen(flow); g.drawPath(self.path())
+            stroke(g, parts, color, 10, 60)
+        elif self.cycle:  # лёгкий неоновый ореол кольца
+            stroke(g, parts, color, 8, 35)
+        stroke(g, parts, color, 3)
+        if not self.cycle:
+            pulse(g, length, points, color, self.phase)
         if not self.cycle:
             return
-        path, length = self.path(), self.path().length()
-        g.setPen(QPen(color, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        d = (self.phase * 2) % 70 + 8
-        while d < length - 6:  # стрелки бегут в сторону возврата
+        dash = QPen(QColor(255, 255, 255, 230 if self.hot else 90), 2, Qt.CustomDashLine, Qt.RoundCap)
+        dash.setDashPattern([3, 9]); dash.setDashOffset(-self.phase / 2)  # смещение в толщинах пера (2 px)
+        g.setPen(dash); g.drawPath(path)
+        d = self.phase % 70 + 8
+        while d < length - 6:  # стрелки бегут в сторону возврата, цвет берут со своего участка
             t = path.percentAtLength(d)
             p, ang = path.pointAtPercent(t), radians(path.angleAtPercent(t))
+            g.setPen(QPen(color(d), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             for turn in (2.5, -2.5):
                 g.drawLine(p, p + QPointF(cos(ang + turn), -sin(ang + turn)) * 7)
             d += 70

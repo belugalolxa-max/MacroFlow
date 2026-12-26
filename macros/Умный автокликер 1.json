@@ -1,0 +1,70 @@
+{
+  "nodes": [
+    {
+      "id": "a_trig",
+      "type": "Trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "params": {
+        "hotkey": "F7",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "a_click",
+      "type": "Mouse Click",
+      "x": 312.0,
+      "y": 0.0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "a_wait",
+      "type": "Delay",
+      "x": 624.0,
+      "y": 0.0,
+      "params": {
+        "min": 80,
+        "max": 150
+      }
+    }
+  ],
+  "links": [
+    [
+      "a_wait",
+      "out",
+      "a_click",
+      "B",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "a_trig",
+      "out",
+      "a_click",
+      "R",
+      "L"
+    ],
+    [
+      "a_click",
+      "out",
+      "a_wait",
+      "R",
+      "L"
+    ]
+  ]
+}

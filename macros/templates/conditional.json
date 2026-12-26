@@ -1,0 +1,130 @@
+{
+  "nodes": [
+    {
+      "id": "c_trig",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F8",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "c_check",
+      "type": "Pixel Color Check",
+      "x": 312,
+      "y": 0,
+      "params": {
+        "x": 960,
+        "y": 540,
+        "color": "#ffffff",
+        "tolerance": 20
+      }
+    },
+    {
+      "id": "c_key",
+      "type": "Key Press",
+      "x": 624,
+      "y": -96,
+      "params": {
+        "key": "space",
+        "action": "Press",
+        "min": 40,
+        "max": 90
+      }
+    },
+    {
+      "id": "c_count",
+      "type": "Variable",
+      "x": 912,
+      "y": -96,
+      "params": {
+        "var": "count",
+        "op": "Add",
+        "value": 1
+      }
+    },
+    {
+      "id": "c_wait",
+      "type": "Delay",
+      "x": 1200,
+      "y": -96,
+      "params": {
+        "min": 200,
+        "max": 350
+      }
+    },
+    {
+      "id": "c_miss",
+      "type": "Delay",
+      "x": 624,
+      "y": 144,
+      "params": {
+        "min": 300,
+        "max": 300
+      }
+    }
+  ],
+  "links": [
+    [
+      "c_trig",
+      "out",
+      "c_check",
+      "R",
+      "L"
+    ],
+    [
+      "c_check",
+      "True",
+      "c_key",
+      "R",
+      "L"
+    ],
+    [
+      "c_check",
+      "False",
+      "c_miss",
+      "B",
+      "L"
+    ],
+    [
+      "c_key",
+      "out",
+      "c_count",
+      "R",
+      "L"
+    ],
+    [
+      "c_count",
+      "out",
+      "c_wait",
+      "R",
+      "L"
+    ],
+    [
+      "c_wait",
+      "out",
+      "c_check",
+      "T",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "c_miss",
+      "out",
+      "c_check",
+      "B",
+      "L",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

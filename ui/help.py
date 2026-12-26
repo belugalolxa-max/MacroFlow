@@ -219,10 +219,15 @@ name=Заголовок окна или имя процесса, наприме�
 """))
 UI_TEXT = {"Run": ("Starts this macro.", "Запускает открытый макрос."), "Stop": ("Stops the macro now.", "Останавливает макрос."),
     "Status": ("What the engine is doing.", "Что делает движок."), "Settings": ("Language, panic key, grid, import and export.", "Язык, клавиша остановки, сетка, импорт и экспорт."),
-    "Search macros...": ("Filters macros by name.", "Фильтрует макросы по названию."), "New Macro": ("Creates a macro with a trigger.", "Создаёт макрос с триггером."),
+    "Search macros...": ("Filters macros by name.", "Фильтрует макросы по названию."), "New Macro": ("Creates an empty macro or one from a template.", "Создаёт пустой макрос или из шаблона."),
     "Macro": ("Click to open, right-click to rename or delete.", "ЛКМ открывает, ПКМ переименовывает или удаляет."),
     "Minimize": ("Send to the taskbar.", "Убрать на панель задач."), "Full screen (F11)": ("Toggle full screen.", "Развернуть или вернуть окно."), "Close": ("Stop the macro and exit.", "Остановить макрос и выйти."),
-    "Duplicate": ("Copy this node.", "Создать копию ноды."), "Delete": ("Remove the node and its links.", "Удалить ноду и связи.")}
+    "Duplicate": ("Copy this node.", "Создать копию ноды."), "Delete": ("Remove the node and its links. Delete or Backspace removes all selected nodes; Ctrl+A selects all.",
+        "Удалить ноду и связи. Delete или Backspace удаляет все выделенные ноды; Ctrl+A выделяет все.")}
+UI_TEXT.update({"Target Window": ("Limits the macro to one window: points follow it, and the macro pauses while another window is active.",
+        "Привязывает макрос к окну: точки двигаются вместе с ним, а пока активно другое окно, макрос стоит на паузе."),
+    "Pick Window": ("Click the window you want. Esc or right click cancels.", "Кликните по нужному окну. Esc или ПКМ отменяет."),
+    "Refresh list": ("Reads the open windows again.", "Заново читает список открытых окон.")})
 TAB_EN = {"All": "Every action.", "Triggers": "What starts a macro.", "Mouse": "Clicks and movement.", "Keyboard": "Keys, text and clipboard.",
           "Logic": "Delays, loops and variables.", "Vision": "Images, colors and text on screen.", "System": "Windows and programs."}
 
@@ -287,3 +292,12 @@ UI_TEXT["Delete macro"] = ("Delete this macro file.", "Удалить файл �
 UI_TEXT.update({'Loop Thread': ('Returns execution to an earlier node. Click to set it up.', 'Возвращает выполнение к более ранней ноде. Нажмите для настройки.'), 'Loop Mode': ('Infinite and Until Stop repeat until you stop the macro; Count repeats N times.', '«Бесконечно» и «До остановки» повторяют, пока вы не остановите макрос; «Число» повторяет N раз.'), 'Loop Count': ('How many times the thread sends execution back.', 'Сколько раз нить возвращает выполнение назад.'), 'Loop Delay': ('Pause before each return, at least 2 ms.', 'Пауза перед каждым возвратом, не меньше 2 мс.'), 'Delete Loop': ('Removes the loop thread. Nodes stay.', 'Убирает нить цикла. Ноды остаются.'), 'Chain': ('Connects selected nodes in order.', 'Соединяет выделенные ноды по порядку.'), 'Chain & Loop': ('Connects in order and loops back to the start.', 'Соединяет по порядку и зацикливает на начало.')})
 UI_TEXT.update({"Delete Link": ("Removes the closing thread. Nodes stay.", "Убирает замыкающую нить. Ноды остаются."), "Loop Mode": ("Infinite runs until Stop; Count repeats N times.", "«Бесконечно» крутит до остановки; «Число» повторяет N раз.")})
 UI_TEXT.update({"Loop Thread": ("This wire is part of a loop. Click to set up the whole ring.", "Эта нить входит в кольцо. Нажмите, чтобы настроить всё кольцо."), "Delete Loop": ("Removes the closing wire. Nodes and other wires stay.", "Убирает замыкающую нить. Ноды и остальные связи остаются.")})
+UI_TEXT.update({"Record": ("Records clicks and keys into a new macro.", "Записывает клики и клавиши в новый макрос.")})
+UI_TEXT["Duplicate"] = ("Copy this node. Ctrl+A selects all nodes; Ctrl+D copies the selected ones and the links between them.",
+                        "Создать копию ноды. Ctrl+A выделяет все ноды; Ctrl+D копирует выделенные и связи между ними.")
+UI_TEXT.update({
+    "Previous type": ("Show settings of the previous node type in the selection.", "Настройки предыдущего типа нод из выделения."),
+    "Next type": ("Show settings of the next node type in the selection.", "Настройки следующего типа нод из выделения."),
+    "Selected type": ("Changes apply to all selected nodes of this type. Wheel or arrow keys switch types.", "Изменения применяются ко всем выделенным нодам этого типа. Колесо или стрелки листают типы."),
+    "Values differ": ("The nodes have different values. Changing this field sets one value for all.", "У нод разные значения. Изменение поля задаст всем одно."),
+})

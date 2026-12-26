@@ -1,0 +1,118 @@
+{
+  "nodes": [
+    {
+      "id": "b_trig",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F7",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "b_find",
+      "type": "Image Search",
+      "x": 312,
+      "y": -48,
+      "params": {
+        "image": "sample_button.png",
+        "confidence": 85,
+        "region": null,
+        "click": "No"
+      }
+    },
+    {
+      "id": "b_click",
+      "type": "Mouse Click",
+      "x": 672,
+      "y": -120,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Found image",
+        "x": 960,
+        "y": 540,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "b_wait",
+      "type": "Delay",
+      "x": 984,
+      "y": -120,
+      "params": {
+        "min": 300,
+        "max": 450
+      }
+    },
+    {
+      "id": "b_miss",
+      "type": "Delay",
+      "x": 672,
+      "y": 144,
+      "params": {
+        "min": 500,
+        "max": 500
+      }
+    }
+  ],
+  "links": [
+    [
+      "b_trig",
+      "out",
+      "b_find",
+      "R",
+      "L"
+    ],
+    [
+      "b_find",
+      "True",
+      "b_click",
+      "R",
+      "L"
+    ],
+    [
+      "b_find",
+      "False",
+      "b_miss",
+      "B",
+      "L"
+    ],
+    [
+      "b_click",
+      "out",
+      "b_wait",
+      "R",
+      "L"
+    ],
+    [
+      "b_wait",
+      "out",
+      "b_find",
+      "T",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "b_miss",
+      "out",
+      "b_find",
+      "B",
+      "L",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

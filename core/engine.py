@@ -4,6 +4,7 @@ from ctypes import wintypes as wt
 import keyboard
 from PySide6.QtCore import QObject, Signal
 from core import vision
+from core import window as binding
 
 u32 = ctypes.windll.user32
 PTR = ctypes.c_size_t
@@ -126,6 +127,7 @@ class Engine(QObject):
         if self.running():
             return
         self.stop_event = threading.Event()
+        self.target, self.hwnd = graph.get("target_window"), None
         self.name, self.tick, self.found, self.only = name, max(tick, 1) / 1000, None, only
         self.counts, self.held, self.buttons = {}, set(), set()
         self.vars, self.depth = {}, 0
@@ -145,7 +147,40 @@ class Engine(QObject):
         self.stop_event.set()
 
     def wait(self, sec):
-        return self.stop_event.wait(sec)
+        if self.stop_event.wait(sec):
+            return True
+        self._guard()
+        return self.stop_event.is_set()
+
+    def _guard(self):
+        """Пока целевое окно не активно, макрос стоит: всё зажатое отпускается."""
+        if not self.hwnd or threading.current_thread() is not self.thread or binding.focused(self.hwnd):
+            return
+        keys = list(self.held)
+        self.held.clear()
+        for k in keys:
+            send_key(k, up=True)
+        for b in list(self.buttons):
+            self._button(b, False)
+        self.status.emit(f"Paused • {self.name}")
+        while not binding.focused(self.hwnd) and not self.stop_event.wait(0.1):
+            if not binding.alive(self.hwnd):
+                self.stop()
+        if not self.stop_event.wait(0.15):
+            for k in keys:
+                send_key(k)
+                self.held.add(k)
+            self.status.emit(f"Running • {self.name}")
+
+    def _local(self, p):
+        """Точки из JSON отсчитаны от клиентской области цели: переводим в экранные."""
+        if not self.hwnd:
+            return p
+        x, y, w, h = binding.client(self.hwnd)
+        q = binding.shift(p, x, y)
+        if "region" in q and not q["region"]:  # «весь экран» означает всё окно
+            q["region"] = [x, y, w, h]
+        return q
 
     def pause(self, p):
         return self.wait(random.uniform(*sorted((p["min"], p["max"]))) / 1000)
@@ -154,6 +189,12 @@ class Engine(QObject):
         self.status.emit(f"Running • {self.name}")
         end = "Idle"
         try:
+            if self.target:
+                self.hwnd = binding.find(self.target)
+                if not self.hwnd:
+                    raise RuntimeError("target window not found")
+                binding.focus(self.hwnd)
+                self.stop_event.wait(0.2)
             ids = [self.only] if self.only else [i for i, n in self.nodes.items() if n["type"] in TRIGGERS]
             if not ids:
                 end = "Add a trigger node"
@@ -169,7 +210,7 @@ class Engine(QObject):
             while watch and not self.wait(max(self.tick, 0.05)):
                 for i in watch:
                     n = self.nodes[i]
-                    q, t = n["params"], n["type"]
+                    q, t = self._local(n["params"]), n["type"]
                     if t == "Timer Trigger":
                         sec = max(q["every"], 1) * (60 if q["unit"] == "Minutes" else 1)
                         if i not in last:
@@ -224,9 +265,12 @@ class Engine(QObject):
         done = {}  # сколько раз пройдена каждая нить
         while nid in self.nodes and nid not in loops and not self.stop_event.is_set():
             node = self.nodes[nid]
-            p, kind, port = node["params"], node["type"], "out"
             if not self.depth:
                 self.active.emit(nid)
+            self._guard()
+            if self.stop_event.is_set():
+                return
+            p, kind, port = self._local(node["params"]), node["type"], "out"
             if blank(p):  # без точки нода ничего не делает и уходит по «неуспешной» ветке
                 port = {"Pixel Color Check": "False", "Wait For": "False", "Wait Until Gone": "False", "While": "Done"}.get(kind, "out")
             elif kind == "Loop":
@@ -290,13 +334,13 @@ class Engine(QObject):
                     if self.pause(p):
                         break
             elif kind == "While":
-                while self._seen(p) == (p["until"] == "Present") and not self.wait(max(self.tick, 0.05)):
+                while self._seen(self._local(node["params"])) == (p["until"] == "Present") and not self.wait(max(self.tick, 0.05)):
                     if self._body(nid, loops):
                         break
                 port = "Done"
             elif kind == "Wait For":
                 end, ok = time.monotonic() + p["timeout"], False
-                while not (ok := self._seen(p)) and time.monotonic() < end and not self.wait(0.05):
+                while not (ok := self._seen(self._local(node["params"]))) and time.monotonic() < end and not self.wait(0.05):
                     pass
                 port = "True" if ok else "False"
             elif kind in ("Mouse Hold", "Mouse Release"):
@@ -321,6 +365,10 @@ class Engine(QObject):
                 if self.depth >= 8:
                     raise RuntimeError("macros are nested too deeply")
                 graph, saved = self.loader(p["macro"]), (self.nodes, self.links, self.threads)
+                bound, target = self.hwnd, graph.get("target_window")
+                self.hwnd = binding.find(target) if target else None
+                if target and not self.hwnd:
+                    raise RuntimeError("target window not found")
                 self.nodes = {n["id"]: n for n in graph["nodes"]}
                 self.links = {(a, o): b for a, o, b, *_ in graph["links"]}
                 self.threads = self._threads(graph)
@@ -331,6 +379,7 @@ class Engine(QObject):
                 finally:
                     self.depth -= 1
                     self.nodes, self.links, self.threads = saved
+                    self.hwnd = bound
             elif kind == "OCR Search":
                 port = "True" if self._ocr(p) else "False"
             elif kind == "Launch App":

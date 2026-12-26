@@ -16,7 +16,8 @@ def cur(name):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIZE} {SIZE}" fill="none" stroke-linejoin="round" stroke-linecap="round">'
            f'<path d="{d}" stroke="#000" stroke-opacity="0.25" stroke-width="4.5"/>'
            f'<path d="{d}" stroke="#000" stroke-opacity="0.5" stroke-width="3"/>'
-           f'<path d="{d}" stroke="#7DD3FC" stroke-width="1.5"/></svg>')
+           f'<path d="{d}" stroke="#0000FF" stroke-opacity="0.45" stroke-width="2.8"/>'
+           f'<path d="{d}" stroke="#0000FF" stroke-width="1.7"/></svg>')
     # рисуем в физических пикселях экрана, иначе Windows растягивает курсор при масштабе 125–200%
     screen = QGuiApplication.primaryScreen()
     ratio = screen.devicePixelRatio() if screen else 1

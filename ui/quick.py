@@ -36,12 +36,15 @@ class QuickAdd(QFrame):
     def choose(self, item):
         canvas, source, side = self.win.canvas, self.node, self.side
         self.win.close_popup()
+        canvas.batching += 1  # нода и связь: один шаг отмены
         other = OPPOSITE[side]
         new = canvas.spawn(item.data(Qt.UserRole), None, self.at)
         new.setPos(new.clamp(self.at - new.anchor(other)))
         if not source.can_out(side) and not new.can_out(other):  # тянули от входа: новая нода — источник
             other = new.side_of(new.outputs()[0])
         canvas.connect_pins(source, side, new, other)
+        canvas.batching -= 1
+        canvas.commit()
 
 class MacroMenu(QFrame):
     node = None

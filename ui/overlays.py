@@ -1,13 +1,18 @@
 import json, os, re, shutil, sys, time
+from copy import deepcopy
 from pathlib import Path
 import keyboard
-from PySide6.QtCore import Qt, QTimer, Signal, QPointF, QPoint, QEvent, QPropertyAnimation, QStandardPaths, QSize
+from PySide6.QtCore import Qt, QTimer, Signal, QPointF, QPoint, QEvent, QPropertyAnimation, QStandardPaths, QSize, QTranslator, QLibraryInfo
 from PySide6.QtGui import QCursor, QShortcut, QKeySequence
 from PySide6.QtWidgets import *
 from core import vision
 from core.engine import Engine
+from core import window
+from ui import target
+from ui.drag import DockDrag
 from ui.canvas import Canvas
 from ui.glass import glass
+from ui import record
 from ui.keys import HotkeyRecorderButton
 from core.hotkeys import clean, has_mouse, is_pressed
 from ui.loop import LoopSettings
@@ -20,24 +25,28 @@ from ui import i18n
 from ui.i18n import T
 from ui.cursor import cur
 from ui.settings import SettingsOverlay
-from ui.modal import Dialog, FileDialog
+from ui.modal import Dialog, FileDialog, NewMacroDialog
+from core import templates
 from ui.quick import QuickAdd, MacroMenu
-from ui.chrome import TitleBar, Shell
+from ui.chrome import TitleBar, Shell, TOP
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else sys.argv[0]).resolve().parent
 MACROS, IMAGES, CONFIG = ROOT / "macros", ROOT / "images", ROOT / "settings.json"
+TEMPLATES = Path(sys._MEIPASS) / "templates" if getattr(sys, "frozen", False) else MACROS / "templates"
 
 STYLE = """
 *{color:#f2f4f8;font-family:"@UI";font-size:13px}
 #tip{background:transparent;border:0;border-radius:10px}
 #tipTitle{font-weight:600}
 QMenu{background:#1f2228}
-#modal{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(58,66,82,185),stop:0.25 rgba(26,30,38,175));border:1px solid rgba(255,255,255,28);border-top-color:rgba(255,255,255,70);border-radius:12px}
-QPushButton,QLineEdit,QSpinBox,QComboBox{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,24),stop:1 rgba(255,255,255,8));border:1px solid rgba(255,255,255,28);border-radius:7px;padding:6px 10px}
-QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,48),stop:1 rgba(255,255,255,18));border-color:rgba(255,255,255,80)}
+#modal{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(52,59,74,245),stop:0.25 rgba(30,34,43,245));border:1px solid rgba(255,255,255,35);border-top-color:rgba(255,255,255,70);border-radius:12px}
+QPushButton,QLineEdit,QSpinBox,QComboBox{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,24),stop:1 rgba(255,255,255,8));border:1px solid rgba(255,255,255,35);border-radius:7px;padding:6px 10px}
+QPushButton:hover{background:rgba(255,255,255,25);border-color:rgba(255,255,255,80)}
 QPushButton:pressed{background:rgba(255,255,255,8);border-color:rgba(0,229,255,110)}
 QPushButton:checked{background:rgba(255,255,255,36);border-color:rgba(255,255,255,110)}
 #panel{background:transparent;border:0;border-radius:12px}
+TitleBar>QPushButton,TitleBar>QPushButton:hover,Canvas>QPushButton,Canvas>QPushButton:hover,#glassList>QPushButton,#glassList>QPushButton:hover,Canvas>QLineEdit{background:transparent;border:0}
+#glassList>QPushButton:checked{background:rgba(255,255,255,36);border:1px solid rgba(255,255,255,90)}
 #panel QToolButton{background:transparent;border:0;padding:5px 3px}
 #panel QToolButton:hover{background:rgba(255,255,255,24);border-radius:7px}
 #panel QToolButton:checked{border-bottom:2px solid white}
@@ -71,6 +80,9 @@ QComboBox QAbstractItemView::item{min-height:26px;padding:2px 8px;color:#E2E8F0}
 QComboBox QAbstractItemView::item:hover,QComboBox QAbstractItemView::item:selected{background-color:#2563EB}
 QListWidget::item{padding:5px}
 QListWidget::item:hover{background:#343843}
+#segment{background:rgba(255,255,255,14);border:1px solid rgba(255,255,255,35);padding:6px 10px}
+#segment:hover{background:rgba(255,255,255,30)}
+#segment:checked{background:#3B82F6;border-color:#60A5FA;color:#FFFFFF;font-weight:600}
 #danger{background:#DC2626;border-color:#EF4444}
 #danger:hover{background:#EF4444;border-color:#FCA5A5}
 #rowIcon{background:transparent;border:0;border-radius:6px;padding:0}
@@ -113,14 +125,46 @@ class RowIcon(QPushButton):
         self.setIcon(self.idle)
         super().leaveEvent(e)
 
+class TypeSwitch(QWidget):
+    """◀ тип (сколько) ▶ : листает типы нод в выделении, колесо тоже."""
+    def __init__(self, panel, text):
+        super().__init__()
+        self.panel = panel
+        row = QHBoxLayout(self); row.setContentsMargins(0, 0, 0, 0)
+        left = button("", lambda: panel.cycle(-1), ico="left")
+        right = button("", lambda: panel.cycle(1), ico="right")
+        label = QLabel(text, alignment=Qt.AlignCenter)
+        for w, title in ((left, "Previous type"), (label, "Selected type"), (right, "Next type")):
+            tip(w, title, "u:" + title)
+        row.addWidget(left); row.addWidget(label, 1); row.addWidget(right)
+
+    def wheelEvent(self, e):
+        if e.angleDelta().y():
+            self.panel.cycle(-1 if e.angleDelta().y() > 0 else 1)
+        e.accept()
+
 class NodeSettings(QFrame):
     def __init__(self, win, node):
         super().__init__(win.canvas)
         self.setObjectName("panel")
         self.win, self.node = win, node
         kind, p = node.data_["type"], node.data_["params"]
+        picked = win.canvas.picked()
+        self.batch = node in picked and len(picked) > 1
+        self.groups = {}
+        for n in sorted(picked, key=lambda n: (n.y(), n.x())) if self.batch else [node]:
+            self.groups.setdefault(n.data_["type"], []).append(n)
+        self.targets = self.groups[kind]
+        count = " " + T("({})").format(len(self.targets)) if self.batch else ""
+        name = T(NAMES.get(kind, kind)) + count
         form = QFormLayout(self)
-        form.addRow(QLabel(f"{T('Node Settings')} ({T(NAMES.get(kind, kind))})"), button("", win.close_popup, ico="x"))
+        close = button("", win.close_popup, ico="x")
+        if len(self.groups) > 1:
+            head = QHBoxLayout()
+            head.addWidget(TypeSwitch(self, name), 1); head.addWidget(close)
+            form.addRow(head)
+        else:
+            form.addRow(QLabel(f"{T('Node Settings')} ({name})"), close)
         for key, label, default, *extra in TYPES[kind][4]:
             extra = extra[0] if extra else None
             if key in ("hotkey", "key", "combo"):
@@ -163,35 +207,56 @@ class NodeSettings(QFrame):
             else:
                 w = QLineEdit(p[key])
                 w.textChanged.connect(lambda v, k=key: self.put(k, v))
-            form.addRow(T(label), w)
-            for part in (w, form.labelForField(w)):
-                tip(part, label, "f:" + key)
-        copy, drop = button(T("Duplicate"), self.duplicate), button(T("Delete"), self.delete)
+            mixed = len({json.dumps(n.data_["params"].get(key)) for n in self.targets}) > 1
+            form.addRow(T(label) + ("  ≠" if mixed else ""), w)
+            tip(w, label, "f:" + key)
+            tip(form.labelForField(w), "Values differ" if mixed else label, "u:Values differ" if mixed else "f:" + key)
+        copy, drop = button(T("Duplicate") + count, self.duplicate), button(T("Delete") + count, self.delete)
         tip(copy, "Duplicate", "u:Duplicate")
         tip(drop, "Delete", "u:Delete")
         form.addRow(copy, drop)
 
+    def cycle(self, step):
+        kinds = list(self.groups)
+        if len(kinds) < 2:
+            return
+        node = self.groups[kinds[(kinds.index(self.node.data_["type"]) + step) % len(kinds)]][0]
+        QTimer.singleShot(0, lambda: self.win.switch_settings(self, node))
+
     def put(self, key, value, reopen=False):
-        self.node.data_["params"][key] = value
-        if key in ("x", "y", "x2", "y2"):
-            self.assigned("x2" if key.endswith("2") else "x")
-        self.node.update()
-        self.win.save()
+        for n in self.targets:  # меняется только это поле: остальные (в том числе X/Y) у каждой ноды свои
+            n.data_["params"][key] = deepcopy(value)
+            if key in ("x", "y", "x2", "y2"):
+                self.assigned("x2" if key.endswith("2") else "x", n)
+            n.update()
+        self.win.save((key, tuple(n.data_["id"] for n in self.targets)))
         if reopen:
             self.win.open_settings(self.node, self.pos())
 
-    def assigned(self, kx):
-        p = self.node.data_["params"]
+    def assigned(self, kx, node):
+        p = node.data_["params"]
         if kx in p.get("unset", []):
             p["unset"] = [k for k in p["unset"] if k != kx]
+
+    def spread(self, **values):
+        for n in self.targets:
+            n.data_["params"].update(deepcopy(values))
+            n.update()
 
     def choose(self, region, done, key=None):
         """key: какую точку переназначаем ("x" или "x2"); None: пипетка или область."""
         win, node = self.win, self.node
         others = list(win.canvas.nodes.values())
+        ox, oy = window.origin(win.canvas.target) or (0, 0)
         points = marks(others, node, key)
+        for m in points:
+            m["x"], m["y"] = m["x"] + ox, m["y"] + oy
+        def put_mark(x, y):
+            m = mark(node, x - ox, y - oy, part, True)
+            m["x"], m["y"] = x, y
+            return m
         part = {"x": "Start", "x2": "End"}.get(key, "") if node.data_["type"] == "Mouse Drag" else ""
-        place = (lambda x, y: mark(node, x, y, part, True)) if key else None
+        place = put_mark if key else None
         tips.hide()
         def remove(m):
             p, kx = m["node"].data_["params"], m["key"]
@@ -211,55 +276,63 @@ class NodeSettings(QFrame):
         QTimer.singleShot(200, lambda: setattr(win, "picker", Picker(region, finish, points, place, remove)))
 
     def pick(self, kx="x", ky="y"):
-        p = self.node.data_["params"]
         def done(point, rect, color):
-            p[kx], p[ky] = point
-            self.assigned(kx)
-            if "target" in p:
-                p["target"] = "Coords"
-            if "color" in p:
-                p["color"] = color
+            ox, oy = window.origin(self.win.canvas.target) or (0, 0)
+            self.spread(**{kx: point[0] - ox, ky: point[1] - oy})
+            for n in self.targets:
+                p = n.data_["params"]
+                self.assigned(kx, n)
+                if "target" in p:
+                    p["target"] = "Coords"
+                if "color" in p:
+                    p["color"] = color
+                n.update()
         self.choose(False, done, kx)
 
     def eyedrop(self):
-        p = self.node.data_["params"]
         def done(point, rect, color):
-            p["color"] = color
+            self.spread(color=color)
         self.choose(False, done)
 
     def region(self):
-        p = self.node.data_["params"]
         def done(point, rect, color):
             if rect[2] > 4 and rect[3] > 4:
-                p["region"] = list(rect)
+                ox, oy = window.origin(self.win.canvas.target) or (0, 0)
+                self.spread(region=[rect[0] - ox, rect[1] - oy, rect[2], rect[3]])
         self.choose(True, done)
 
     def capture(self):
-        p = self.node.data_["params"]
         def done(point, rect, color):
             if rect[2] > 4 and rect[3] > 4:
-                p["image"] = str(IMAGES / f"{time.time_ns()}.png")
-                vision.save(p["image"], rect)
+                path = str(IMAGES / f"{time.time_ns()}.png")
+                vision.save(path, rect)
+                self.spread(image=path)
         self.choose(True, done)
 
     def browse(self):
         win, node, at = self.win, self.node, self.pos()
         reopen = lambda: win.open_settings(node, at - QPoint(12, 0))
         def done(path):
-            node.data_["params"]["image"] = path
-            node.update()
+            self.spread(image=path)
             win.save()
             reopen()
         FileDialog(win, T("Image"), IMAGES, (".png", ".jpg", ".jpeg", ".bmp"), done, cancelled=reopen)
 
     def duplicate(self):
-        n = self.node
+        canvas = self.win.canvas
         self.win.close_popup()
-        self.win.canvas.spawn(n.data_["type"], dict(n.data_["params"]), n.pos() + n.boundingRect().center())
+        canvas.scene().clearSelection()
+        for n in self.targets:
+            n.setSelected(True)
+        canvas.duplicate()
 
     def delete(self):
+        canvas = self.win.canvas
         self.win.close_popup()
-        self.win.canvas.remove(self.node)
+        canvas.scene().clearSelection()
+        for n in self.targets:
+            n.setSelected(True)
+        canvas.remove_selected()
 
 class MainWindow(QMainWindow):
     hotkey = Signal(object)
@@ -267,17 +340,18 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         MACROS.mkdir(exist_ok=True); IMAGES.mkdir(exist_ok=True)
-        self.cfg = {"stop": "F8", "tick": 10, "autostart": False, "lang": "en", "grid": True, "step": 24}
+        self.cfg = {"stop": "F8", "tick": 10, "autostart": False, "lang": "en", "grid": True, "step": 24, "record": "f9", "autoloop": False, "opengl": True, "highlight": True}
         if CONFIG.exists():
             self.cfg.update(json.loads(CONFIG.read_text("utf-8")))
-        i18n.LANG = self.cfg["lang"]
+        i18n.set_language(self.cfg["lang"])
+        self.status_text, self.qt_translator = "Idle", QTranslator(self)
         self.panel = None
         self.setWindowTitle("MacroFlow")
         self.setCursor(cur("arrow"))
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowMinMaxButtonsHint)
         self.resize(1344, 756)
         self.last_size = None
-        self.canvas, self.engine, self.name, self.popup = Canvas(), Engine(), None, None
+        self.canvas, self.engine, self.name, self.popup = Canvas(self.cfg["opengl"]), Engine(), None, None
         c = self.canvas
 
         self.search = QLineEdit(c, placeholderText="Search macros...")
@@ -288,14 +362,21 @@ class MainWindow(QMainWindow):
         self.list_layout.setContentsMargins(0, 0, 0, 0)
         self.new_btn = button("New Macro", self.new_macro, c, ico="plus")
         self.run_btn = button("Run", self.run, c, ico="play")
-        self.stop_btn = button("Stop", self.engine.stop, c, ico="stop")
+        self.stop_btn = button("Stop", self.stop_macro, c, ico="stop")
         self.state_width = 360
         self.state = QPushButton("Status: Idle", c)
+        self.recorder = None
+        self.rec_btn = button("Record", self.toggle_record, c, ico="dot")
+        self.rec_btn.setIcon(icon("dot", "#EF4444", "#EF4444"))
         self.burger = button("", self.options, c, ico="menu")
         self.burger.setIconSize(QSize(18, 18))
         self.burger.setObjectName("burger")
-        self.state.setMaximumWidth(self.state_width)
-        self.title = TitleBar(self, (self.run_btn, self.stop_btn, self.state), self.burger)
+        self.state.setMaximumWidth(220)
+        self.state.setMinimumWidth(80)
+        self.target_btn = button("", self.target_menu, c)
+        self.target_btn.setMaximumWidth(180)
+        tip(self.target_btn, "Target Window", "u:Target Window")
+        self.title = TitleBar(self, (self.rec_btn, self.run_btn, self.stop_btn, self.state, self.target_btn), self.burger)
         self.shell = Shell(self, self.title, c)
         self.setCentralWidget(self.shell)
         QShortcut(QKeySequence("F11"), self, self.title.toggle)
@@ -303,9 +384,9 @@ class MainWindow(QMainWindow):
         self.listing.setObjectName("glassList")
         QApplication.instance().installEventFilter(glass)
         self.build_dock()
-        for w, title in ((self.search, "Search macros..."), (self.new_btn, "New Macro"), (self.run_btn, "Run"), (self.stop_btn, "Stop"), (self.state, "Status"), (self.burger, "Settings")):
+        for w, title in ((self.search, "Search macros..."), (self.new_btn, "New Macro"), (self.run_btn, "Run"), (self.stop_btn, "Stop"), (self.rec_btn, "Record"), (self.state, "Status"), (self.burger, "Settings")):
             tip(w, title, "u:" + title)
-        self.retranslate()
+        self.retranslate_ui()
 
         self.setMinimumSize(1000, 640)
         self.last_hot = 0
@@ -321,7 +402,7 @@ class MainWindow(QMainWindow):
         c.changed.connect(self.drop_orphan)
         c.settings.connect(self.open_settings)
         c.dropped.connect(self.quick_add)
-        self.engine.active.connect(c.highlight)
+        self.engine.active.connect(self.on_active)
         self.engine.status.connect(self.set_status)
         self.hotkey.connect(self.on_hotkey)
         if not list(MACROS.glob("*.json")):
@@ -362,6 +443,7 @@ class MainWindow(QMainWindow):
         row.addWidget(button("", lambda: self.slide(3 * self.card_step), cls=QToolButton, ico="right"))
         v.addLayout(row)
         self.spawners = {}
+        self.dock_drag = DockDrag(self)
         for kind, spec in TYPES.items():
             b = button(NAMES.get(kind, kind).replace(" ", "\n", 1), lambda k=kind: self.canvas.spawn(k), cls=QToolButton)
             b.setIcon(icon(spec[1], spec[0]))
@@ -369,6 +451,7 @@ class MainWindow(QMainWindow):
             b.setFixedHeight(80)
             tip(b, NAMES.get(kind, kind), "n:" + kind)
             b.kind = kind
+            b.installEventFilter(self.dock_drag)
             b.setStyleSheet("font-size:10px")
             self.spawners[kind] = b; self.icons.addWidget(b)
         self.category(0)
@@ -393,8 +476,8 @@ class MainWindow(QMainWindow):
 
     def place(self):
         w, h = self.canvas.width(), self.canvas.height()
-        self.search.setGeometry(16, 16, 196, 34)
-        self.listing.setGeometry(16, 62, 196, self.listing.sizeHint().height())
+        self.search.setGeometry(16, TOP + 16, 196, 34)
+        self.listing.setGeometry(16, TOP + 62, 196, self.listing.sizeHint().height())
         self.new_btn.setGeometry(16, h - 50, 196, 34)
         cards = max(3, min(6, (w - 228 - 120 + 8) // self.card_step))
         self.scroll.setFixedWidth(cards * self.card_step - 8)  # только целые карточки
@@ -421,14 +504,74 @@ class MainWindow(QMainWindow):
     def write(self, name, graph):
         (MACROS / f"{name}.json").write_text(json.dumps(graph, ensure_ascii=False, indent=2), "utf-8")
 
-    def save(self):
+    def save(self, merge=None):
         if self.name:
             self.write(self.name, self.canvas.dump())
+            self.canvas.commit(merge)
+
+    def history(self, redo=False):
+        c = self.canvas
+        if self.panel or self.recorder or c.drag or c.group or c.band or c.rpress or c.pan is not None:
+            return
+        if not (c.redo if redo else c.undo):
+            return
+        self.close_popup()  # попап держит ссылки на ноды, которые сейчас пересоздадутся
+        c.travel(redo)
+        self.show_target()
+        self.write(self.name, c.dump())
+        self.bind_hotkeys()
+
+    def switch_settings(self, panel, node):
+        if self.popup is not panel:
+            return
+        at = panel.pos()
+        self.open_settings(node, at - QPoint(12, 0))
+        self.popup.move(max(8, min(at.x(), self.canvas.width() - self.popup.width() - 8)),
+                        max(TOP + 8, min(at.y(), self.canvas.height() - self.popup.height() - 8)))
+
+    def shortcut(self, obj, e):
+        """Ctrl+Z / Ctrl+Y, Ctrl+A, Delete / Backspace и стрелки по типам. В полях ввода клавиши остаются полю."""
+        if not isinstance(obj, QWidget) or obj.window() is not self:
+            return False
+        focus = QApplication.focusWidget()
+        if isinstance(focus, (QLineEdit, QAbstractSpinBox, QPlainTextEdit, QTextEdit)) \
+                or isinstance(focus, QComboBox) and focus.isEditable():
+            return False
+        mods, key, vk = e.modifiers(), e.key(), e.nativeVirtualKey()
+        undo = key == Qt.Key_Z or vk == 0x5A  # виртуальные коды: русская раскладка
+        redo = key == Qt.Key_Y or vk == 0x59
+        if mods & Qt.ControlModifier and not mods & Qt.AltModifier and (undo or redo):
+            self.history(redo or bool(mods & Qt.ShiftModifier))
+            return True
+        select = mods & Qt.ControlModifier and not mods & Qt.AltModifier and (key == Qt.Key_A or vk == 0x41)
+        delete = key in (Qt.Key_Delete, Qt.Key_Backspace) and not mods & Qt.ControlModifier and not mods & Qt.AltModifier
+        if (select or delete) and not (self.panel or self.recorder):
+            if self.canvas.idle and not e.isAutoRepeat():
+                self.select_all() if select else self.delete_selected()
+            return True
+        if key in (Qt.Key_Left, Qt.Key_Right) and isinstance(self.popup, NodeSettings) and len(self.popup.groups) > 1 \
+                and not isinstance(focus, QComboBox):
+            self.popup.cycle(-1 if key == Qt.Key_Left else 1)
+            return True
+        return False
+
+    def select_all(self):
+        self.close_popup()  # попап настраивал прежнее выделение
+        self.canvas.select_all()
+
+    def delete_selected(self):
+        if not self.canvas.scene().selectedItems():
+            return
+        self.close_popup()
+        self.canvas.remove_selected()
+        self.bind_hotkeys()  # удалённые триггеры больше не слушаются
 
     def load(self, name):
         self.close_popup()
         self.name = name
         self.canvas.load(self.read(name))
+        self.show_target()
+        self.canvas.reset_history()
         self.refresh()
         self.bind_hotkeys()
 
@@ -472,11 +615,14 @@ class MainWindow(QMainWindow):
         Dialog(self, title, value=value, on_ok=ok, ok_text=ok_text)
 
     def new_macro(self):
-        def done(name):
-            self.write(name, {"nodes": [], "links": []})
+        def done(name, kind, key):
+            try:
+                self.write(name, templates.build(kind, TEMPLATES, IMAGES, key))
+            except (OSError, ValueError) as e:
+                return Dialog(self, T("Error"), str(e))
+            self.search.clear()
             self.load(name)
-            self.canvas.spawn("Trigger")
-        self.name_dialog(T("New Macro"), "", done)
+        NewMacroDialog(self, MACROS, done)
 
     def show_popup(self, popup, pos):
         self.close_popup()
@@ -484,7 +630,7 @@ class MainWindow(QMainWindow):
         popup.setAttribute(Qt.WA_NoMousePropagation)
         if popup.width() > 400 or isinstance(popup, MacroMenu):
             popup.resize(popup.sizeHint())
-        popup.move(max(8, min(pos.x(), self.canvas.width() - popup.width() - 8)), max(8, min(pos.y(), self.canvas.height() - popup.height() - 8)))
+        popup.move(max(8, min(pos.x(), self.canvas.width() - popup.width() - 8)), max(TOP + 8, min(pos.y(), self.canvas.height() - popup.height() - 8)))
         popup.show()
         popup.raise_()
 
@@ -533,14 +679,17 @@ class MainWindow(QMainWindow):
             return
         self.unbind_hotkeys()
         keys = {}
-        for f in MACROS.glob("*.json"):
+        record = clean(self.cfg.get("record"))
+        for f in ([] if self.recorder else MACROS.glob("*.json")):
             for n in self.read(f.stem)["nodes"]:
                 if n["type"] == "Trigger":
                     key = clean(n["params"].get("hotkey", "F6"))
                     if key:
                         keys.setdefault(key, (f.stem, n["id"]))
-        if clean(self.cfg.get("stop")):
+        if clean(self.cfg.get("stop")) and not self.recorder:
             keys[clean(self.cfg["stop"])] = None
+        if record:
+            keys[record] = "record"
         for key, name in keys.items():
             if has_mouse(key):
                 self.mouse_keys[key] = [name, is_pressed(key)]
@@ -569,18 +718,51 @@ class MainWindow(QMainWindow):
         repeat, self.last_hot = now - self.last_hot < 0.6, now
         if repeat:  # автоповтор удерживаемой клавиши
             return
+        if target == "record":
+            return self.toggle_record()
         if not self.engine.running():
             self.run(*target)
         elif self.engine.mode != "Hold":
             self.engine.stop()
+
+    def toggle_record(self):
+        record.stop(self, MACROS) if self.recorder else record.start(self)
+
+    def stop_macro(self):
+        self.engine.stop()
+        self.canvas.highlight("", True)
+
+    def on_active(self, nid):
+        stopped = self.engine.stop_event.is_set()
+        show = self.cfg["highlight"] and not stopped and self.engine.name == self.name
+        self.canvas.highlight(nid if show else "", stopped)
+
+    def target_menu(self):
+        self.close_popup()
+        self.popup = target.TargetMenu(self)
+        self.popup.setAttribute(Qt.WA_NoMousePropagation)
+        x = self.target_btn.mapTo(self.shell, QPoint(0, 0)).x()
+        self.popup.move(max(8, min(x, self.canvas.width() - self.popup.width() - 8)), TOP + 4)
+        self.popup.show()
+
+    def show_target(self):
+        target.label(self.target_btn, self.canvas.target)
 
     def run(self, name=None, only=None):
         name = name or self.name
         self.engine.start(name, self.read(name), self.cfg["tick"], only)
 
     def set_status(self, text):
-        self.state.setText(f"{T('Status')}: {T(text) if ':' not in text and '•' not in text else text.replace('Running', T('Running')).replace('Error', T('Error'))}")
+        self.status_text = text
+        self.show_status()
         QTimer.singleShot(50, self.refresh)
+
+    def show_status(self):
+        """Переводится только служебное начало строки: имя макроса и текст ошибки остаются как есть."""
+        head, sep, tail = self.status_text.partition(" • ")
+        if not sep:
+            head, sep, tail = self.status_text.partition(": ")
+        self.state.setText(f"{T('Status')}: {T(head)}{sep}{tail}")
 
     def open_settings(self, node, pos):
         self.close_popup()
@@ -590,7 +772,7 @@ class MainWindow(QMainWindow):
         self.popup.resize(self.popup.sizeHint())
         w, h = self.popup.width(), self.popup.height()
         x = pos.x() + 12 if pos.x() + 20 + w <= self.canvas.width() else pos.x() - w - 12
-        self.popup.move(max(8, min(x, self.canvas.width() - w - 8)), max(8, min(pos.y(), self.canvas.height() - h - 8)))
+        self.popup.move(max(8, min(x, self.canvas.width() - w - 8)), max(TOP + 8, min(pos.y(), self.canvas.height() - h - 8)))
         self.popup.show()
 
     def close_popup(self):
@@ -602,10 +784,13 @@ class MainWindow(QMainWindow):
     def drop_orphan(self):
         if isinstance(self.popup, LoopSettings) and self.popup.link.scene() is None:
             self.close_popup()
-        if self.popup and self.popup.node and self.popup.node.data_["id"] not in self.canvas.nodes:
+        if self.popup and self.popup.node and any(n.data_["id"] not in self.canvas.nodes
+                                                  for n in getattr(self.popup, "targets", [self.popup.node])):
             self.close_popup()
 
     def eventFilter(self, obj, e):
+        if e.type() == QEvent.KeyPress and self.shortcut(obj, e):
+            return True
         if obj is self.canvas and e.type() == QEvent.Resize:
             QTimer.singleShot(0, self.place)
         if e.type() == QEvent.Wheel and isinstance(obj, QWidget) and (obj is self.dock or self.dock.isAncestorOf(obj)):
@@ -625,28 +810,40 @@ class MainWindow(QMainWindow):
         self.panel = SettingsOverlay(self)
 
     def set_cfg(self, key, value):
+        if key == "lang":
+            value = i18n.set_language(value)
         self.cfg[key] = value
-        CONFIG.write_text(json.dumps(self.cfg), "utf-8")
+        try:
+            CONFIG.write_text(json.dumps(self.cfg), "utf-8")
+        except OSError:  # настройка всё равно применяется на этот запуск
+            self.set_status("Could not save settings")
         if key == "autostart":
             self.autostart(value)
-        elif key == "stop":
+        elif key in ("stop", "record"):
             self.bind_hotkeys()
         elif key in ("grid", "step"):
             setattr(self.canvas, key, value)
             self.canvas.viewport().update()
         elif key == "lang":
-            i18n.LANG = value
-            self.retranslate()
-            if self.panel:
+            self.retranslate_ui()
+            if isinstance(self.panel, SettingsOverlay):  # пересобрать окно настроек на новом языке
                 self.panel.close_panel()
-                QTimer.singleShot(50, self.options)
+                self.options()
 
-    def retranslate(self):
+    def retranslate_ui(self):
+        """Обновляет все уже созданные тексты; окна и тултипы берут T() при открытии."""
+        app = QApplication.instance()
+        app.removeTranslator(self.qt_translator)  # стандартные меню полей ввода (Копировать, Вставить)
+        if i18n.LANG == "ru" and self.qt_translator.load("qtbase_ru", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(self.qt_translator)
+        tips.hide()
+        self.close_popup()  # настройки ноды, группы, цикла и быстрые меню соберутся заново при открытии
         self.canvas.grid, self.canvas.step = self.cfg["grid"], self.cfg["step"]
         self.search.setPlaceholderText(T("Search macros..."))
-        for b, text in ((self.new_btn, "New Macro"), (self.run_btn, "Run"), (self.stop_btn, "Stop")):
+        for b, text in ((self.new_btn, "New Macro"), (self.run_btn, "Run"), (self.stop_btn, "Stop"), (self.rec_btn, "Record")):
             b.setText(T(text))
-        self.state.setText(f"{T('Status')}: {T('Idle')}")
+        self.show_status()
+        self.show_target()
         for b, name in zip(self.cat_buttons, self.cats):
             b.setText(T(name))
         for kind, b in self.spawners.items():
@@ -660,6 +857,12 @@ class MainWindow(QMainWindow):
             b.setFixedWidth(width)
         self.card_step = width + self.icons.spacing()
         self.scroll.horizontalScrollBar().setValue(0)
+        if self.canvas.capsule:
+            self.canvas.capsule.retranslate()
+            self.canvas.place_capsule()
+        if self.recorder:
+            self.rec_widget.retranslate()
+        self.canvas.scene().update()  # подписи на уже созданных нодах
         self.canvas.viewport().update()
         self.place()
 

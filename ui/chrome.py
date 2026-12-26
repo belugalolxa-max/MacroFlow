@@ -1,15 +1,69 @@
-from PySide6.QtCore import Qt, QEvent, QPoint
+import ctypes, sys
+from ctypes import wintypes
+from PySide6.QtCore import Qt, QEvent, QPoint, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 from ui.icons import icon
 from ui.tooltip import tip
 from ui.cursor import cur
 
+TOP = 46  # высота шапки; холст лежит под ней и начинается с y = 0
+
+def allow_popups_in_fullscreen(win):
+    """Windows не рисует списки и тултипы поверх полноэкранного OpenGL-окна (QTBUG-41309).
+    Рамка 1px, вынесенная за края экрана, отключает этот режим; сама она не видна."""
+    if sys.platform != "win32" or not win.isFullScreen():
+        return
+    user32, hwnd = ctypes.windll.user32, wintypes.HWND(int(win.winId()))
+    get, put = user32.GetWindowLongPtrW, user32.SetWindowLongPtrW
+    get.argtypes, get.restype = [wintypes.HWND, ctypes.c_int], ctypes.c_ssize_t
+    put.argtypes, put.restype = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t], ctypes.c_ssize_t
+    style = get(hwnd, -16)  # GWL_STYLE
+    if style & 0x00800000:  # WS_BORDER уже стоит
+        return
+    rect = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    put(hwnd, -16, style | 0x00800000)
+    user32.SetWindowPos(hwnd, None, rect.left - 1, rect.top - 1, rect.right - rect.left + 2, rect.bottom - rect.top + 2,
+                        0x0004 | 0x0010 | 0x0020)  # NOZORDER | NOACTIVATE | FRAMECHANGED
+
+class Grip(QWidget):
+    """Невидимая зона изменения размера поверх холста, рисует только рамку 1px."""
+    def __init__(self, parent, win, edges):
+        super().__init__(parent)
+        self.win, self.edges = win, edges
+        h, v = bool(edges & (Qt.LeftEdge | Qt.RightEdge)), bool(edges & (Qt.TopEdge | Qt.BottomEdge))
+        if h and v:
+            shape = Qt.SizeFDiagCursor if bool(edges & Qt.LeftEdge) == bool(edges & Qt.TopEdge) else Qt.SizeBDiagCursor
+        else:
+            shape = Qt.SizeHorCursor if h else Qt.SizeVerCursor
+        self.setCursor(shape)
+
+    def place(self, w, h):
+        e, t = self.edges, 5
+        left, right, top, bottom = (bool(e & x) for x in (Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge))
+        x = 0 if left else w - t if right else t
+        y = 0 if top else h - t if bottom else t
+        self.setGeometry(x, y, t if left or right else w - 2 * t, t if top or bottom else h - 2 * t)
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            self.win.windowHandle().startSystemResize(self.edges)
+
+    def paintEvent(self, _):
+        g, c, e = QPainter(self), QColor("#2A2E39"), self.edges
+        w, h = self.width(), self.height()
+        if e & Qt.LeftEdge: g.fillRect(0, 0, 1, h, c)
+        if e & Qt.RightEdge: g.fillRect(w - 1, 0, 1, h, c)
+        if e & Qt.TopEdge: g.fillRect(0, 0, w, 1, c)
+        if e & Qt.BottomEdge: g.fillRect(0, h - 1, w, 1, c)
+
 class TitleBar(QWidget):
     def __init__(self, win, center, burger):
         super().__init__()
         self.win, self.press = win, False
-        self.setFixedHeight(46)
+        self.setFixedHeight(TOP)
+        self.setAttribute(Qt.WA_TranslucentBackground)  # под шапкой видна сетка холста
         self.setCursor(cur("arrow"))
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 4, 4, 4)
@@ -60,17 +114,18 @@ class TitleBar(QWidget):
             self.toggle()
 
 class Shell(QWidget):
-    """Фон окна, рамка 1px и изменение размера за края."""
+    """Холст на всё окно, поверх него прозрачная шапка и зоны изменения размера."""
     def __init__(self, win, title, canvas):
         super().__init__()
-        self.win, self.title = win, title
-        self.setMouseTracking(True)
+        self.win, self.title, self.canvas = win, title, canvas
         self.box = QVBoxLayout(self)
-        self.box.setSpacing(0)
-        self.box.addWidget(title)
+        self.box.setContentsMargins(0, 0, 0, 0)
         self.box.addWidget(canvas)
+        title.setParent(self)
         title.burger.setParent(self)
         title.slot.installEventFilter(self)
+        L, R, T_, B = Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge
+        self.grips = [Grip(self, win, e) for e in (L, R, T_, B, L | T_, R | T_, L | B, R | B)]
         self.sync()
 
     def eventFilter(self, obj, e):
@@ -84,40 +139,24 @@ class Shell(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        self.box.activate()
+        self.title.setGeometry(0, 0, self.width(), TOP)
+        self.title.raise_()
+        self.title.layout().activate()
         self.place_burger()
+        for grip in self.grips:
+            grip.place(self.width(), self.height())
+            grip.raise_()
 
     def sync(self):
         full = self.win.isFullScreen() or self.win.isMaximized()
-        self.box.setContentsMargins(*[0 if full else 5] * 4)
+        if self.canvas.gl and self.win.isFullScreen():
+            QTimer.singleShot(0, lambda: allow_popups_in_fullscreen(self.win))  # после смены состояния Qt
+        for grip in self.grips:
+            grip.setVisible(not full)
         self.title.max_btn.setIcon(icon("restore" if full else "max"))
 
-    def edges(self, p):
-        e = Qt.Edges()
-        if self.win.isFullScreen() or self.win.isMaximized(): return e
-        if p.x() < 8: e |= Qt.LeftEdge
-        if p.x() > self.width() - 8: e |= Qt.RightEdge
-        if p.y() < 8: e |= Qt.TopEdge
-        if p.y() > self.height() - 8: e |= Qt.BottomEdge
-        return e
-
-    def mouseMoveEvent(self, ev):
-        e = self.edges(ev.position())
-        h, v = bool(e & (Qt.LeftEdge | Qt.RightEdge)), bool(e & (Qt.TopEdge | Qt.BottomEdge))
-        if h and v:
-            shape = Qt.SizeFDiagCursor if bool(e & Qt.LeftEdge) == bool(e & Qt.TopEdge) else Qt.SizeBDiagCursor
-        else:
-            shape = Qt.SizeHorCursor if h else Qt.SizeVerCursor if v else cur("arrow")
-        self.setCursor(shape)
-
-    def mousePressEvent(self, ev):
-        e = self.edges(ev.position())
-        if ev.button() == Qt.LeftButton and e:
-            self.win.windowHandle().startSystemResize(e)
+    def wheelEvent(self, e):  # колесо над пустой шапкой масштабирует холст
+        self.canvas.wheelEvent(e)
 
     def paintEvent(self, _):
-        g = QPainter(self)
-        g.fillRect(self.rect(), QColor("#13151A"))
-        if self.win.isFullScreen(): return
-        g.setPen(QPen(QColor("#2A2E39"), 1))
-        g.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        QPainter(self).fillRect(self.rect(), QColor("#16181D"))
