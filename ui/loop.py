@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QFrame, QFormLayout, QHBoxLayout, QLabel, QComboBo
 from ui.i18n import T
 from ui.tooltip import tip
 
-MODES = [("inf", "Infinite (∞)"), ("count", "Count (N)"), ("stop", "Until Stop")]
+MODES = [("inf", "Infinite (∞)"), ("count", "Count (N)")]
 
 class LoopSettings(QFrame):
     node = None
@@ -19,14 +19,14 @@ class LoopSettings(QFrame):
         mode = QComboBox(); mode.setView(QListView())
         for key, label in MODES:
             mode.addItem(T(label), key)
-        mode.setCurrentIndex(mode.findData(link.loop["mode"]))
+        mode.setCurrentIndex(max(0, mode.findData(link.loop["mode"])))
         count = QSpinBox(); count.setRange(1, 1000000); count.setValue(link.loop["count"])
         count.setEnabled(link.loop["mode"] == "count")
         delay = QSpinBox(); delay.setRange(0, 3600000); delay.setValue(link.loop["delay"])
         def put(key, value):
             link.loop[key] = value
             count.setEnabled(link.loop["mode"] == "count")
-            link.update(); win.save()
+            win.canvas.mark_rings(); win.save()
         mode.currentIndexChanged.connect(lambda _: put("mode", mode.currentData()))
         count.valueChanged.connect(lambda v: put("count", v))
         delay.valueChanged.connect(lambda v: put("delay", v))

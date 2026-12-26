@@ -1,0 +1,128 @@
+{
+  "nodes": [
+    {
+      "id": "ee74e4ce",
+      "type": "Trigger",
+      "x": 420.90148940883137,
+      "y": -187.705849753378,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "d4a95793",
+      "type": "Mouse Click",
+      "x": 267.59926718867007,
+      "y": 61.19064972283047,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "227ab4f0",
+      "type": "Mouse Click",
+      "x": 33.43769562304442,
+      "y": -89.26797485854621,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "027df3ca",
+      "type": "Mouse Click",
+      "x": 58.94344971123053,
+      "y": 193.24254646931786,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "911c7a90",
+      "type": "Mouse Click",
+      "x": -217.49582182611977,
+      "y": 46.32828827267019,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    }
+  ],
+  "links": [
+    [
+      "027df3ca",
+      "out",
+      "911c7a90",
+      "L",
+      "R"
+    ],
+    [
+      "227ab4f0",
+      "out",
+      "d4a95793",
+      "B",
+      "T"
+    ],
+    [
+      "d4a95793",
+      "out",
+      "027df3ca",
+      "L",
+      "R"
+    ],
+    [
+      "911c7a90",
+      "out",
+      "227ab4f0",
+      "T",
+      "L",
+      {
+        "mode": "inf",
+        "count": 3,
+        "delay": 50
+      }
+    ],
+    [
+      "ee74e4ce",
+      "out",
+      "227ab4f0",
+      "B",
+      "T"
+    ]
+  ]
+}

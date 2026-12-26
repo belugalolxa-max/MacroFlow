@@ -30,3 +30,4 @@ RU.update({"Right click a dot to delete it": "ПКМ по кружку: удал
 
 RU.update({"Loop Thread": "Нить цикла", "Mode": "Режим", "Infinite (∞)": "Бесконечно (∞)", "Count (N)": "Число (N)", "Until Stop": "До остановки", "Repeats": "Повторов", "Loop Delay (ms)": "Задержка цикла (мс)", "Delete Loop": "Удалить цикл", "Chain": "Цепочка", "Chain & Loop": "Цепочка и цикл"})
 RU.update({"Press any key...": "Нажмите клавишу...", "Not set": "Не задано"})
+RU.update({"Delete Link": "Удалить связь"})

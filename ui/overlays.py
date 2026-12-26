@@ -7,6 +7,7 @@ from PySide6.QtWidgets import *
 from core import vision
 from core.engine import Engine
 from ui.canvas import Canvas
+from ui.glass import glass
 from ui.keys import HotkeyRecorderButton
 from core.hotkeys import clean, has_mouse, is_pressed
 from ui.loop import LoopSettings
@@ -28,23 +29,24 @@ MACROS, IMAGES, CONFIG = ROOT / "macros", ROOT / "images", ROOT / "settings.json
 
 STYLE = """
 *{color:#f2f4f8;font-family:"@UI";font-size:13px}
-#tip{background:rgba(27,30,38,242);border:1px solid #2E3442;border-radius:10px}
+#tip{background:transparent;border:0;border-radius:10px}
 #tipTitle{font-weight:600}
 QMenu{background:#1f2228}
-#modal{background:#1f2228;border:1px solid #383c46;border-radius:12px}
-QPushButton,QLineEdit,QSpinBox,QComboBox{background:rgba(38,41,49,215);border:1px solid #383c46;border-radius:7px;padding:6px 10px}
-QPushButton:hover{border-color:#6b7280}
-QPushButton:checked{background:#3a3f4a;border-color:#8a909c}
-#panel{background:rgba(31,34,40,225);border:1px solid #383c46;border-radius:12px}
+#modal{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(58,66,82,185),stop:0.25 rgba(26,30,38,175));border:1px solid rgba(255,255,255,28);border-top-color:rgba(255,255,255,70);border-radius:12px}
+QPushButton,QLineEdit,QSpinBox,QComboBox{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,24),stop:1 rgba(255,255,255,8));border:1px solid rgba(255,255,255,28);border-radius:7px;padding:6px 10px}
+QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,48),stop:1 rgba(255,255,255,18));border-color:rgba(255,255,255,80)}
+QPushButton:pressed{background:rgba(255,255,255,8);border-color:rgba(0,229,255,110)}
+QPushButton:checked{background:rgba(255,255,255,36);border-color:rgba(255,255,255,110)}
+#panel{background:transparent;border:0;border-radius:12px}
 #panel QToolButton{background:transparent;border:0;padding:5px 3px}
-#panel QToolButton:hover{background:#343843;border-radius:7px}
+#panel QToolButton:hover{background:rgba(255,255,255,24);border-radius:7px}
 #panel QToolButton:checked{border-bottom:2px solid white}
 QSpinBox,QDoubleSpinBox{font-family:"@MONO"}
 QAbstractSpinBox QLineEdit,QComboBox QLineEdit{background:transparent;border:0;padding:0}
 QComboBox{padding-right:28px}
 QComboBox::drop-down{subcontrol-origin:border;subcontrol-position:center right;width:28px;border:0;background:transparent}
 QComboBox::down-arrow{image:url("@ASSETS/ui/chevron-down.svg");width:14px;height:14px}
-QSpinBox,QDoubleSpinBox{background:rgba(38,41,49,215);border:1px solid #383c46;border-radius:7px;padding:6px 26px 6px 10px}
+QSpinBox,QDoubleSpinBox{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(255,255,255,24),stop:1 rgba(255,255,255,8));border:1px solid rgba(255,255,255,28);border-radius:7px;padding:6px 26px 6px 10px}
 QAbstractSpinBox::up-button{subcontrol-origin:border;subcontrol-position:top right;width:24px;height:15px;border:0;background:transparent;border-top-right-radius:7px}
 QAbstractSpinBox::down-button{subcontrol-origin:border;subcontrol-position:bottom right;width:24px;height:15px;border:0;background:transparent;border-bottom-right-radius:7px}
 QAbstractSpinBox::up-button:hover,QAbstractSpinBox::down-button:hover{background:#343843}
@@ -297,6 +299,9 @@ class MainWindow(QMainWindow):
         self.shell = Shell(self, self.title, c)
         self.setCentralWidget(self.shell)
         QShortcut(QKeySequence("F11"), self, self.title.toggle)
+        glass.canvas = c
+        self.listing.setObjectName("glassList")
+        QApplication.instance().installEventFilter(glass)
         self.build_dock()
         for w, title in ((self.search, "Search macros..."), (self.new_btn, "New Macro"), (self.run_btn, "Run"), (self.stop_btn, "Stop"), (self.state, "Status"), (self.burger, "Settings")):
             tip(w, title, "u:" + title)

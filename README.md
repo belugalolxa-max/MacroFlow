@@ -1,61 +1,31 @@
-# ⚡ MacroFlow
+﻿# ⚡ MacroFlow
 
-![Python](https://shields.io)
-![PySide6](https://shields.io)
-![Platform](https://shields.io)
-![License](https://shields.io)
-
-**MacroFlow** is a modern, open-source, visual node-based macro builder and automation engine for Windows. Build complex automation workflows by connecting visual nodes with Bezier curves — no coding required.
-
----
-
-![MacroFlow Preview](assets/preview.png)
+**MacroFlow** is an open-source, visual node-based automation studio for Windows. Link modular actions with Bezier threads, close sequences into animated ring loops, and automate desktop tasks with zero code.
 
 ![MacroFlow Preview](assets/preview.png)
 
 ## ✨ Key Features
 
-- **Visual Node-Based Editor:** Connect triggers, actions, conditions, and loops using smooth Bezier curves with 4-way pins (Top, Bottom, Left, Right).
-- **Interactive Screen Point Map (`Pick` Mode):** View all configured click/color coordinates across your macro as live pulsing markers directly over your screen, hover to inspect nodes, or right-click to remove points instantly.
-- **30+ Built-in Action Nodes across 6 Categories:**
-  - **Triggers:** Hotkey Trigger (Press / Hold / Toggle), Pixel Trigger, Image Trigger, Timer/Schedule, Window Trigger, Process Start/Exit, AFK Idle Trigger.
-  - **Mouse:** Mouse Click (with anti-detect random coordinate jitter `±px`), Mouse Move (Bezier human-like curve), Relative Move (`dX, dY`), Drag & Drop, Scroll, Spiral Search, Click Color in Area.
-  - **Keyboard:** Key Press, Key Hold/Release, Key Spam (Rapid Fire CPS), Type Text (humanized delay), Key Combos, Wait For Key, Clipboard Read/Write.
-  - **Logic & Flow:** Randomized Delay, Loop (Fixed / Infinite), While Pixel/Image, Counters & Variables, If/Else Conditions, Random Branch (`%`), Switch, Cooldown/Rate Limiter, Sub-Macros.
-  - **Vision (Computer Vision):** Template Image Search (OpenCV), Pixel Color Check (with tolerance), Wait For Image/Pixel, Count Matches, Screenshot Region.
-  - **System:** Window Focus, Launch App/Script, Close Process, Volume/Media Control, Play Sound, Notifications, HTTP/Discord/Telegram Webhooks.
-- **Frameless Modern Dark UI:** Custom vector SVG icons, modal overlays with backdrop blur, custom contour cursor, and rich hover tooltips.
-- **Instant Bilingual Support:** Seamless switching between **English** and **Russian** (`EN / RU`) in Settings.
+- **Unified Ring Loops & Multi-Chaining:** Connect any chain back into a closed ring. Every thread in the loop displays live flow arrows and a synced `↻ ∞` badge with right-click cycle controls, plus `Shift + Click` multi-node chaining.
+- **Frosted Glass UI:** Translucent glass panels, blurred modals, custom contour cursor, and sharp vector graphics over a dot-grid canvas.
+- **Live Screen Coordinate Map (`Pick` Mode):** Inspect all saved click and pixel targets as pulsing overlays right on your desktop.
+- **30+ Modular Actions:** Triggers, humanized Mouse curves, Keyboard macros, Logic flows, OpenCV Vision, and System/Webhooks.
+- **Instant EN / RU Switch:** Toggle English or Russian anytime in Settings.
 
-## 🔁 Loop Threads & Chains
+## 🚀 Quick Start
 
-- **Loop Thread:** drag a wire from the end of a chain back to an earlier node (or to another pin of the same node). Click or right-click it to set the mode (Infinite / Count / Until Stop) and Loop Delay, or to delete it.
-- **Multi-select:** `Shift + click` nodes or `Shift + drag` a box, then drag the group.
-- **Chain / Chain & Loop:** appear above 2+ selected nodes.
+1. Download **MacroFlow.exe** from [Releases](https://github.combelugalolxa-max/MacroFlow/releases).
+2. Run directly on Windows - no Python setup needed.
 
----
-
-## 🚀 Quick Start (Windows `.exe`)
-
-1. Go to the [**Releases**](../../releases/latest) page.
-2. Download **`MacroFlow.exe`**.
-3. Run `MacroFlow.exe` — no Python installation or external dependencies required.
-
----
-
-## 🛠️ Run from Source
+## 🛠 Run from Source
 
 ```bash
+git clone https://github.combelugalolxa-max/MacroFlow.git
+cd MacroFlow
 pip install -r requirements.txt
 python main.py
 ```
 
-On Windows you can also double-click `run.bat`.
-
----
-
 ## 📄 License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
-
-
+[MIT License](LICENSE)

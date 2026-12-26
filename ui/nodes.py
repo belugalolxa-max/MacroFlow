@@ -2,7 +2,7 @@ from functools import lru_cache
 from heapq import heappush, heappop
 from math import hypot, cos, sin, radians
 from PySide6.QtCore import Qt, QRectF, QPointF
-from PySide6.QtGui import QColor, QPainterPath, QPen, QPixmap, QPainterPathStroker, QFont, QFontMetricsF, QPainter
+from PySide6.QtGui import QLinearGradient, QColor, QPainterPath, QPen, QPixmap, QPainterPathStroker, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem
 from ui.icons import renderer
 from ui import fonts
@@ -352,8 +352,8 @@ def wire(a, sa, b, sb, src, dst=None):
 class Link(QGraphicsPathItem):
     def __init__(self, src, port, dst, ss=None, ds="L", loop=None):
         super().__init__()
-        self.loop, self.hot, self.phase = loop, False, 0
-        self.setAcceptHoverEvents(bool(loop))
+        self.loop, self.ring, self.hot, self.phase = loop, None, False, 0
+        self.setAcceptHoverEvents(True)
         self.src, self.port, self.dst = src, port, dst
         self.ss, self.ds = ss or src.side_of(port), ds
         src.links.append(self); dst.links.append(self)
@@ -365,39 +365,50 @@ class Link(QGraphicsPathItem):
         self.setPath(wire(self.src.mapToScene(self.src.anchor(self.ss)), self.ss,
                           self.dst.mapToScene(self.dst.anchor(self.ds)), self.ds, self.src.card(), self.dst.card()))
 
+    @property
+    def cycle(self):
+        """Настройки кольца, в которое входит нить (общие для всех его нитей), или None."""
+        return self.loop or (self.ring.loop if self.ring else None)
+
+    def badge_text(self):
+        c = self.cycle
+        value = f"{c['count']}x" if c["mode"] == "count" else "∞"
+        return value if self.path().length() < 80 else "↻ " + value  # короткая нить: компактный бейдж
+
     def badge(self):
-        r = QRectF(0, 0, 54 if self.loop["mode"] != "count" else 34 + 8 * len(str(self.loop["count"])) + 10, 24)
+        r = QRectF(0, 0, max(26, 9 * len(self.badge_text()) + 18), 22)
         r.moveCenter(self.path().pointAtPercent(0.5))
         return r
 
     def boundingRect(self):
         r = super().boundingRect().adjusted(-10, -10, 10, 10)
-        return r.united(self.badge().adjusted(-4, -4, 4, 4)) if self.loop else r
+        return r.united(self.badge().adjusted(-4, -4, 4, 4)) if self.cycle else r
 
     def shape(self):
         s = QPainterPathStroker()
         s.setWidth(12)
         area = s.createStroke(self.path())
-        if self.loop:
-            area.setFillRule(Qt.WindingFill)
-            area.addRoundedRect(self.badge(), 12, 12)
+        if self.cycle:
+            pill = QPainterPath()
+            pill.addRoundedRect(self.badge(), 11, 11)
+            area = area.united(pill)
         return area
 
     def paint(self, g, opt, widget=None):
         g.setBrush(Qt.NoBrush)
-        color = QColor("#00E5FF" if self.loop else TYPES[self.src.data_["type"]][0])
+        color = QColor("#00E5FF" if self.cycle else TYPES[self.src.data_["type"]][0])
         if self.isSelected():
             color = QColor("white")
         if self.hot:  # свечение под активной нитью
             glow = QColor(color); glow.setAlpha(60)
             g.setPen(QPen(glow, 10, Qt.SolidLine, Qt.RoundCap)); g.drawPath(self.path())
         g.setPen(QPen(color, 3)); g.drawPath(self.path())
-        if not (self.loop or self.hot):
+        if not (self.cycle or self.hot):
             return
         flow = QPen(QColor(255, 255, 255, 230 if self.hot else 140), 2, Qt.CustomDashLine, Qt.RoundCap)
         flow.setDashPattern([3, 9]); flow.setDashOffset(-self.phase)
         g.setPen(flow); g.drawPath(self.path())
-        if not self.loop:
+        if not self.cycle:
             return
         path, length = self.path(), self.path().length()
         g.setPen(QPen(color, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
@@ -409,12 +420,15 @@ class Link(QGraphicsPathItem):
                 g.drawLine(p, p + QPointF(cos(ang + turn), -sin(ang + turn)) * 7)
             d += 70
         box = self.badge()
-        g.setBrush(QColor("#1d2026")); g.setPen(QPen(color, 1.3)); g.drawRoundedRect(box, 12, 12)
-        text = f"↻ {self.loop['count']}x" if self.loop["mode"] == "count" else "↻ ∞"
-        draw_text(g, box, Qt.AlignCenter, text, font(fonts.UI, 10, QFont.DemiBold), "#00E5FF")
+        glass = QLinearGradient(box.topLeft(), box.bottomLeft())
+        glass.setColorAt(0, QColor(70, 82, 100, 235)); glass.setColorAt(0.45, QColor(26, 30, 38, 215))
+        g.setBrush(glass); g.setPen(QPen(QColor(0, 229, 255, 150), 1)); g.drawRoundedRect(box, 11, 11)
+        g.setPen(QPen(QColor(255, 255, 255, 80), 1)); g.drawLine(box.topLeft() + QPointF(10, 1.5), box.topRight() + QPointF(-10, 1.5))
+        draw_text(g, box, Qt.AlignCenter, self.badge_text(), font(fonts.UI, 10, QFont.DemiBold), "#00E5FF")
 
     def hoverEnterEvent(self, e):
-        tips.schedule(("Loop Thread", "u:Loop Thread"))
+        if self.cycle:
+            tips.schedule(("Loop Thread", "u:Loop Thread"))
 
     def hoverLeaveEvent(self, e):
         tips.hide()

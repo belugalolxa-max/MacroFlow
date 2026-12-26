@@ -27,6 +27,7 @@ class Canvas(QGraphicsView):
         self.group, self.band, self.capsule, self.phase = None, None, None, 0
         self.timer = QTimer(self, interval=33, timeout=self.tick_anim)
         self.timer.start()
+        self.changed.connect(self.mark_rings)
 
     grid, step = True, 24
 
@@ -47,9 +48,26 @@ class Canvas(QGraphicsView):
             self._add(d)
         for a, port, b, *sides in graph["links"]:
             self.scene().addItem(Link(self.nodes[a], port, self.nodes[b], *sides[:2], dict(sides[2]) if len(sides) > 2 else None))
+        self.mark_rings()
         if self.nodes:
             self.centerOn(self.scene().itemsBoundingRect().center())
             self.keep_inside()
+
+    def mark_rings(self):
+        """Все нити замкнутого контура получают ссылку на замыкающую нить."""
+        links = self.links()
+        rings = []
+        for closing in [l for l in links if l.loop]:
+            members = [l for l in links if not l.loop and self.reaches(closing.dst, l.src) and self.reaches(l.dst, closing.src)]
+            rings.append((len(members), closing, members))
+        for link in links:
+            link.prepareGeometryChange()
+            link.ring = None
+        for _, closing, members in sorted(rings, key=lambda r: r[0]):  # общая нить берёт меньшее кольцо
+            for link in members:
+                link.ring = link.ring or closing
+        for link in links:
+            link.update()
 
     def dump(self):
         nodes = [{**n.data_, "x": n.x(), "y": n.y()} for n in self.nodes.values()]
@@ -88,8 +106,10 @@ class Canvas(QGraphicsView):
             node.active = key == nid
             node.update()
         active = self.nodes.get(nid)
-        for link in self.links():
-            if link.loop:  # нить горит, пока выполняется нода внутри её цикла
+        for link in sorted(self.links(), key=lambda l: not l.loop):  # сначала замыкающие
+            if link.ring:
+                link.hot = link.ring.hot
+            elif link.loop:  # нить горит, пока выполняется нода внутри её цикла
                 link.hot = bool(active) and self.reaches(link.dst, active) and self.reaches(active, link.src)
             else:
                 link.hot = link.dst is active
@@ -97,6 +117,10 @@ class Canvas(QGraphicsView):
 
     def links(self):
         return [i for i in self.scene().items() if isinstance(i, Link)]
+
+    def ring(self, src, dst, ds):
+        """Замыкание кольца в сам триггер: он становится точкой входа на новый круг."""
+        return src is not dst and dst.data_["type"].endswith("Trigger") and ds in dst.pins() and self.reaches(dst, src)
 
     def reaches(self, a, b):
         seen, todo = set(), [a]
@@ -112,7 +136,7 @@ class Canvas(QGraphicsView):
     def tick_anim(self):
         self.phase += 0.7
         for link in self.links():
-            if link.loop or link.hot:
+            if link.cycle or link.hot:
                 link.phase = self.phase * (2 if link.hot else 1)
                 link.update()
         self.place_capsule()
@@ -153,7 +177,7 @@ class Canvas(QGraphicsView):
                 self.remove(link)
         def join(a, b, ds, ss=None):
             outs = a.outputs()
-            if not outs or not b.can_in(ds):
+            if not outs or not (b.can_in(ds) or self.ring(a, b, ds)):
                 return
             port = "Done" if "Done" in outs else outs[0]
             side = ss if ss and len(outs) == 1 else a.side_of(port)
@@ -167,8 +191,8 @@ class Canvas(QGraphicsView):
                 join(a, b, "L" if d.x() >= 0 else "R", "R" if d.x() >= 0 else "L")
             else:
                 join(a, b, "T" if d.y() >= 0 else "B", "B" if d.y() >= 0 else "T")
-        first = next((n for n in nodes if n.can_in("B")), None)
-        if loop and first and first is not nodes[-1]:
+        first = nodes[0]
+        if loop and first is not nodes[-1]:
             join(nodes[-1], first, "B" if flat else "R", "B" if flat else "R")
         self.changed.emit()
 
@@ -239,7 +263,7 @@ class Canvas(QGraphicsView):
         """Связывает два пина; направление выбирается по тому, где выход и вход."""
         for src, ss, dst, ds in ((a, sa, b, sb), (b, sb, a, sa)):
             port = src.can_out(ss)
-            if port and dst.can_in(ds):
+            if port and (dst.can_in(ds) or self.ring(src, dst, ds)):
                 for old in [l for l in src.links if l.src is src and l.port == port]:
                     self.remove(old)
                 back = src is dst or self.reaches(dst, src)
@@ -263,9 +287,9 @@ class Canvas(QGraphicsView):
             return
         if e.button() in (Qt.LeftButton, Qt.RightButton):
             item = self.itemAt(pos)
-            if isinstance(item, Link) and item.loop and not self.port_at(pos):
+            if isinstance(item, Link) and item.cycle and (item.badge().contains(self.mapToScene(pos)) or not self.port_at(pos)):
                 tips.hide()
-                self.settings.emit(item, pos)
+                self.settings.emit(item if item.loop else item.ring, pos)
                 return
         if e.button() == Qt.RightButton:
             item = self.itemAt(pos)
