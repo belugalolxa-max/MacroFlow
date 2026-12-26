@@ -1,0 +1,39 @@
+{
+  "nodes": [
+    {
+      "id": "start",
+      "type": "Trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "8ad2efc4",
+      "type": "Mouse Click",
+      "x": 350.39999999999986,
+      "y": -56.85000000000002,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 5,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    }
+  ],
+  "links": [
+    [
+      "start",
+      "out",
+      "8ad2efc4"
+    ]
+  ]
+}
