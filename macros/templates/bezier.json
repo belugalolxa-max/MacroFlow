@@ -1,0 +1,91 @@
+{
+  "nodes": [
+    {
+      "id": "bezier_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "bezier_m",
+      "type": "Mouse Move",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 20,
+        "motion": "Human",
+        "duration": 350
+      }
+    },
+    {
+      "id": "bezier_c",
+      "type": "Mouse Click",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 6,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "bezier_d",
+      "type": "Delay",
+      "x": 540,
+      "y": 170,
+      "params": {
+        "min": 120,
+        "max": 350
+      }
+    }
+  ],
+  "links": [
+    [
+      "bezier_t",
+      "out",
+      "bezier_m",
+      "R",
+      "L"
+    ],
+    [
+      "bezier_m",
+      "out",
+      "bezier_c",
+      "R",
+      "L"
+    ],
+    [
+      "bezier_c",
+      "out",
+      "bezier_d",
+      "B",
+      "T"
+    ],
+    [
+      "bezier_d",
+      "out",
+      "bezier_m",
+      "L",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

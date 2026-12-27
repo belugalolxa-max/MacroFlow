@@ -1,0 +1,114 @@
+{
+  "nodes": [
+    {
+      "id": "autoloot_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "autoloot_p",
+      "type": "Mouse Pattern",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "pattern": "Spiral",
+        "x": 960,
+        "y": 540,
+        "radius": 150,
+        "step": 40,
+        "delay": 10
+      }
+    },
+    {
+      "id": "autoloot_c",
+      "type": "Click Color",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "region": null,
+        "color": "#ffd700",
+        "tolerance": 25,
+        "button": "Left"
+      }
+    },
+    {
+      "id": "autoloot_d",
+      "type": "Delay",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "min": 200,
+        "max": 400
+      }
+    },
+    {
+      "id": "autoloot_n",
+      "type": "Delay",
+      "x": 540,
+      "y": 204,
+      "params": {
+        "min": 200,
+        "max": 400
+      }
+    }
+  ],
+  "links": [
+    [
+      "autoloot_t",
+      "out",
+      "autoloot_p",
+      "R",
+      "L"
+    ],
+    [
+      "autoloot_p",
+      "out",
+      "autoloot_c",
+      "R",
+      "L"
+    ],
+    [
+      "autoloot_c",
+      "True",
+      "autoloot_d",
+      "R",
+      "L"
+    ],
+    [
+      "autoloot_c",
+      "False",
+      "autoloot_n",
+      "B",
+      "T"
+    ],
+    [
+      "autoloot_d",
+      "out",
+      "autoloot_p",
+      "T",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "autoloot_n",
+      "out",
+      "autoloot_p",
+      "L",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

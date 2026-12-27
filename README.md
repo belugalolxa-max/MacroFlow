@@ -42,7 +42,7 @@ Build complex automation workflows, computer vision bots, and game macros by con
 
 ## 🧩 Templates
 
-`+ New Macro` offers four starting points. If a template's trigger key is already taken, the next free one is automatically assigned and shown on the card.
+`+ New Macro` offers 14 built-in starting templates. If a template's trigger key is already taken, the next free one is automatically assigned and shown on the card.
 
 | Template | Flow | Preferred key |
 | :--- | :--- | :--- |
@@ -50,6 +50,16 @@ Build complex automation workflows, computer vision bots, and game macros by con
 | **Smart Auto-Clicker** | Click `±5 px` → `80–150 ms` delay, looped | `F6` |
 | **Vision Image Bot** | Image search → click or wait, looped | `F7` |
 | **Conditional Loop** | Pixel color → key press → counter → delay, looped | `F8` |
+| **Rapid Fire / Key Spam** | High-speed key spam with randomized cooldown, looped | Auto |
+| **Humanized Bezier Clicker** | Curved Bezier mouse movement + jitter click, looped | Auto |
+| **Auto-Loot & Spiral Search** | Spiral color/target search + click, looped | Auto |
+| **OCR Text Watcher** | Screen region OCR check → conditional click & sound | Auto |
+| **Anti-AFK Movement** | Randomized WASD movement branches with long delays | Auto |
+| **Pixel Health / Mana Pot** | Pixel color trigger → potion hotkey + cooldown | Auto |
+| **Screen Monitor + Webhook** | Wait for image → screenshot + Discord/Telegram webhook | Auto |
+| **Window Auto-Focus** | Auto-focus target window → click & humanized typing | Auto |
+| **Multi-Point Farm Route** | 3-point sequential farm route in a closed RGB loop | Auto |
+| **Drag & Drop Sorter** | Automated inventory slot drag & drop counter loop | Auto |
 
 *Note: Template coordinates are placeholders — set your own with `Pick` (and `Capture` the target image) before running. Templates are stored in `macros/templates/`.*
 

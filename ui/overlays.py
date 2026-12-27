@@ -2,7 +2,7 @@ import json, os, re, shutil, sys, time
 from copy import deepcopy
 from pathlib import Path
 import keyboard
-from PySide6.QtCore import Qt, QTimer, Signal, QPointF, QPoint, QEvent, QPropertyAnimation, QStandardPaths, QSize, QTranslator, QLibraryInfo
+from PySide6.QtCore import Qt, QTimer, Signal, QPointF, QPoint, QEvent, QPropertyAnimation, QStandardPaths, QSize, QTranslator, QLibraryInfo, QRect
 from PySide6.QtGui import QCursor, QShortcut, QKeySequence
 from PySide6.QtWidgets import *
 from core import vision
@@ -379,6 +379,8 @@ class MainWindow(QMainWindow):
         self.title = TitleBar(self, (self.rec_btn, self.run_btn, self.stop_btn, self.state, self.target_btn), self.burger)
         self.shell = Shell(self, self.title, c)
         self.setCentralWidget(self.shell)
+        self.zones = []
+        c.hud = self.hud_rects
         QShortcut(QKeySequence("F11"), self, self.title.toggle)
         glass.canvas = c
         self.listing.setObjectName("glassList")
@@ -474,6 +476,21 @@ class MainWindow(QMainWindow):
         if self.isVisible():
             QTimer.singleShot(0, self.place)
 
+    def hud_rects(self):
+        """Прямоугольники видимых панелей в координатах viewport холста."""
+        if not self.isVisible() or not hasattr(self, "dock"):
+            return []
+        origin = self.canvas.viewport().mapTo(self, QPoint(0, 0))
+        rects = []
+        for group in (*self.title.groups, (self.search,), (self.listing,), (self.new_btn,), (self.dock,)):
+            area = QRect()
+            for w in group:
+                if w.isVisibleTo(self) and w.height() > 0:
+                    area = area.united(QRect(w.mapTo(self, QPoint(0, 0)) - origin, w.size()))
+            if not area.isEmpty():
+                rects.append(area)
+        return rects
+
     def place(self):
         w, h = self.canvas.width(), self.canvas.height()
         self.search.setGeometry(16, TOP + 16, 196, 34)
@@ -484,9 +501,13 @@ class MainWindow(QMainWindow):
         self.dock.adjustSize()
         self.dock.move(max(228, (w - self.dock.width()) // 2), h - self.dock.height() - 16)
         self.canvas.bottom = self.dock.height() + 30
+        zones = self.hud_rects()
         if self.canvas.size() != self.last_size:
-            self.last_size = self.canvas.size()
+            self.last_size, self.zones = self.canvas.size(), zones
             self.canvas.keep_inside()
+        elif zones != self.zones:  # список макросов или док изменили размер
+            self.zones = zones
+            self.canvas.settle()
 
     def resizeEvent(self, e):
         super().resizeEvent(e)

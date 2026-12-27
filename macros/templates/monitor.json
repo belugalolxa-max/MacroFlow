@@ -1,0 +1,106 @@
+{
+  "nodes": [
+    {
+      "id": "monitor_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "monitor_w",
+      "type": "Wait For",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "what": "Image",
+        "x": 960,
+        "y": 540,
+        "color": "#ff0000",
+        "tolerance": 15,
+        "image": "sample_button.png",
+        "confidence": 85,
+        "region": null,
+        "timeout": 60
+      }
+    },
+    {
+      "id": "monitor_s",
+      "type": "Screenshot",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "region": null
+      }
+    },
+    {
+      "id": "monitor_h",
+      "type": "HTTP Request",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "method": "POST",
+        "url": "",
+        "body": "{\"content\": \"MacroFlow: event detected\"}"
+      }
+    },
+    {
+      "id": "monitor_ok",
+      "type": "Notification",
+      "x": 810,
+      "y": 204,
+      "params": {
+        "text": "Alert sent"
+      }
+    },
+    {
+      "id": "monitor_no",
+      "type": "Notification",
+      "x": 540,
+      "y": 204,
+      "params": {
+        "text": "Event detected. Webhook not sent: check URL"
+      }
+    }
+  ],
+  "links": [
+    [
+      "monitor_t",
+      "out",
+      "monitor_w",
+      "R",
+      "L"
+    ],
+    [
+      "monitor_w",
+      "True",
+      "monitor_s",
+      "R",
+      "L"
+    ],
+    [
+      "monitor_s",
+      "out",
+      "monitor_h",
+      "R",
+      "L"
+    ],
+    [
+      "monitor_h",
+      "True",
+      "monitor_ok",
+      "R",
+      "T"
+    ],
+    [
+      "monitor_h",
+      "False",
+      "monitor_no",
+      "B",
+      "R"
+    ]
+  ]
+}

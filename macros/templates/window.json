@@ -1,0 +1,91 @@
+{
+  "nodes": [
+    {
+      "id": "window_t",
+      "type": "Window Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "title": "Notepad"
+      }
+    },
+    {
+      "id": "window_f",
+      "type": "Window Focus",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "title": "Notepad"
+      }
+    },
+    {
+      "id": "window_d",
+      "type": "Delay",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "min": 300,
+        "max": 300
+      }
+    },
+    {
+      "id": "window_c",
+      "type": "Mouse Click",
+      "x": 540,
+      "y": 170,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "window_x",
+      "type": "Type Text",
+      "x": 270,
+      "y": 170,
+      "params": {
+        "text": "Hello from MacroFlow",
+        "min": 60,
+        "max": 180
+      }
+    }
+  ],
+  "links": [
+    [
+      "window_t",
+      "out",
+      "window_f",
+      "R",
+      "L"
+    ],
+    [
+      "window_f",
+      "out",
+      "window_d",
+      "R",
+      "L"
+    ],
+    [
+      "window_d",
+      "out",
+      "window_c",
+      "B",
+      "T"
+    ],
+    [
+      "window_c",
+      "out",
+      "window_x",
+      "L",
+      "R"
+    ]
+  ]
+}

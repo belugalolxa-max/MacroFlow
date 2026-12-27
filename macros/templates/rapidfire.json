@@ -1,0 +1,63 @@
+{
+  "nodes": [
+    {
+      "id": "rapidfire_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Hold"
+      }
+    },
+    {
+      "id": "rapidfire_s",
+      "type": "Key Spam",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "key": "e",
+        "cps": 15,
+        "duration": 200
+      }
+    },
+    {
+      "id": "rapidfire_d",
+      "type": "Delay",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "min": 30,
+        "max": 60
+      }
+    }
+  ],
+  "links": [
+    [
+      "rapidfire_t",
+      "out",
+      "rapidfire_s",
+      "R",
+      "L"
+    ],
+    [
+      "rapidfire_s",
+      "out",
+      "rapidfire_d",
+      "R",
+      "L"
+    ],
+    [
+      "rapidfire_d",
+      "out",
+      "rapidfire_s",
+      "B",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

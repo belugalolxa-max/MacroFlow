@@ -1,0 +1,84 @@
+{
+  "nodes": [
+    {
+      "id": "sorter_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "sorter_m",
+      "type": "Mouse Drag",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "button": "Left",
+        "x": 800,
+        "y": 500,
+        "x2": 1100,
+        "y2": 500,
+        "duration": 250
+      }
+    },
+    {
+      "id": "sorter_d",
+      "type": "Delay",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "min": 90,
+        "max": 160
+      }
+    },
+    {
+      "id": "sorter_n",
+      "type": "Condition",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "check": "Count < N",
+        "var": "count",
+        "n": 10
+      }
+    }
+  ],
+  "links": [
+    [
+      "sorter_t",
+      "out",
+      "sorter_m",
+      "R",
+      "L"
+    ],
+    [
+      "sorter_m",
+      "out",
+      "sorter_d",
+      "R",
+      "L"
+    ],
+    [
+      "sorter_d",
+      "out",
+      "sorter_n",
+      "R",
+      "L"
+    ],
+    [
+      "sorter_n",
+      "True",
+      "sorter_m",
+      "R",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

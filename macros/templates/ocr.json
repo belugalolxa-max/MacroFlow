@@ -1,0 +1,117 @@
+{
+  "nodes": [
+    {
+      "id": "ocr_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "ocr_o",
+      "type": "OCR Search",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "text": "OK",
+        "lang": "en",
+        "region": null
+      }
+    },
+    {
+      "id": "ocr_c",
+      "type": "Mouse Click",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Found image",
+        "x": 960,
+        "y": 540,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "ocr_s",
+      "type": "Play Sound",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "freq": 880,
+        "ms": 150
+      }
+    },
+    {
+      "id": "ocr_n",
+      "type": "Delay",
+      "x": 540,
+      "y": 204,
+      "params": {
+        "min": 500,
+        "max": 500
+      }
+    }
+  ],
+  "links": [
+    [
+      "ocr_t",
+      "out",
+      "ocr_o",
+      "R",
+      "L"
+    ],
+    [
+      "ocr_o",
+      "True",
+      "ocr_c",
+      "R",
+      "L"
+    ],
+    [
+      "ocr_o",
+      "False",
+      "ocr_n",
+      "B",
+      "L"
+    ],
+    [
+      "ocr_c",
+      "out",
+      "ocr_s",
+      "R",
+      "L"
+    ],
+    [
+      "ocr_s",
+      "out",
+      "ocr_o",
+      "T",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "ocr_n",
+      "out",
+      "ocr_o",
+      "L",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

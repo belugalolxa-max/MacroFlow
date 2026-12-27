@@ -9,6 +9,7 @@ from ui import fonts
 from ui.tooltip import tips
 from ui.i18n import T
 from ui.loop import RING, color_at, blend, slices, stroke, pulse
+from ui import physics
 
 DELAY = [("min", "Delay from, ms", 500), ("max", "Delay to, ms", 800)]
 BTN = ("button", "Button", "Left", ["Left", "Right", "Middle", "X1", "X2"])
@@ -134,7 +135,7 @@ class Node(QGraphicsItem):
         super().__init__()
         self.data_, self.links, self.active, self.glow = data, [], False, 0.0
         data["params"] = {**defaults(data["type"]), **data["params"]}
-        self.setFlags(QGraphicsItem.ItemIsMovable | QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setPos(data["x"], data["y"])
         self.setCacheMode(QGraphicsItem.NoCache)
         self.setAcceptHoverEvents(True)
@@ -261,15 +262,11 @@ class Node(QGraphicsItem):
         tips.hide()
 
     def clamp(self, pos):
-        view = self.scene().views()[0]
-        s, z, t = view.safe_rect(), view.transform().m11(), view.viewportTransform()
-        q = t.map(pos)
-        q = QPointF(max(s.left(), min(q.x(), s.right() - self.W * z)), max(s.top(), min(q.y(), s.bottom() - self.H * z)))
-        return t.inverted()[0].map(q)
+        """Позиция, при которой карточка целиком внутри окна и под шапкой."""
+        area = self.scene().views()[0].get_exact_canvas_bounds()
+        return pos + physics.clamp_delta([QRectF(pos.x(), pos.y(), self.W, self.H)], QPointF(), area)
 
     def itemChange(self, change, value):
-        if change == QGraphicsItem.ItemPositionChange:
-            return self.clamp(value) if self.scene() and self.scene().mouseGrabberItem() else value
         if change == QGraphicsItem.ItemPositionHasChanged:
             for link in self.links:
                 link.refresh()

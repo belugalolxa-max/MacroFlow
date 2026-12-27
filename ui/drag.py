@@ -1,8 +1,9 @@
 """Перетаскивание ноды из дока на холст с полупрозрачным предпросмотром."""
-from PySide6.QtCore import Qt, QEvent, QObject, QPoint, QPointF, QTimer, QVariantAnimation
+from PySide6.QtCore import Qt, QEvent, QObject, QPoint, QPointF, QRectF, QTimer, QVariantAnimation
 from PySide6.QtGui import QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QStyleOptionGraphicsItem, QWidget
 from ui.nodes import Node
+from ui import physics
 from ui.tooltip import tips
 
 THRESHOLD, OPACITY, PAD = 6, 0.55, 10
@@ -103,10 +104,10 @@ class DockDrag(QObject):
         if canvas.grid:
             step = canvas.step
             pos = QPointF(round(pos.x() / step) * step, round(pos.y() / step) * step)
-        safe, q = canvas.safe_rect(), to_view.map(pos)  # те же границы, что у Node.clamp
-        q = QPointF(max(safe.left(), min(q.x(), safe.right() - node.W * zoom)),
-                    max(safe.top(), min(q.y(), safe.bottom() - node.H * zoom)))
-        self.pos = to_view.inverted()[0].map(q)
+        rect = QRectF(pos.x(), pos.y(), node.W, node.H)
+        rect.translate(physics.clamp_delta([rect], QPointF(), canvas.get_exact_canvas_bounds()))
+        self.pos = rect.topLeft() + canvas.eject([rect])  # призрак показывает итоговое место
+        q = to_view.map(self.pos)
         ghost.opacity = OPACITY / 2 if self.over_dock(at) else OPACITY  # над доком: отмена
         ghost.put(canvas.viewport().mapTo(canvas, q.toPoint()), zoom)
         ghost.raise_()

@@ -1,0 +1,196 @@
+{
+  "nodes": [
+    {
+      "id": "antiafk_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "antiafk_r",
+      "type": "Random Branch",
+      "x": 270,
+      "y": 187,
+      "params": {
+        "a": 50,
+        "b": 50,
+        "c": 0
+      }
+    },
+    {
+      "id": "antiafk_u",
+      "type": "Random Branch",
+      "x": 540,
+      "y": 51,
+      "params": {
+        "a": 50,
+        "b": 50,
+        "c": 0
+      }
+    },
+    {
+      "id": "antiafk_v",
+      "type": "Random Branch",
+      "x": 540,
+      "y": 323,
+      "params": {
+        "a": 50,
+        "b": 50,
+        "c": 0
+      }
+    },
+    {
+      "id": "antiafk_w",
+      "type": "Key Press",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "key": "w",
+        "action": "Press",
+        "min": 150,
+        "max": 400
+      }
+    },
+    {
+      "id": "antiafk_a",
+      "type": "Key Press",
+      "x": 810,
+      "y": 128,
+      "params": {
+        "key": "a",
+        "action": "Press",
+        "min": 150,
+        "max": 400
+      }
+    },
+    {
+      "id": "antiafk_s",
+      "type": "Key Press",
+      "x": 810,
+      "y": 255,
+      "params": {
+        "key": "s",
+        "action": "Press",
+        "min": 150,
+        "max": 400
+      }
+    },
+    {
+      "id": "antiafk_d",
+      "type": "Key Press",
+      "x": 810,
+      "y": 382,
+      "params": {
+        "key": "d",
+        "action": "Press",
+        "min": 150,
+        "max": 400
+      }
+    },
+    {
+      "id": "antiafk_z",
+      "type": "Delay",
+      "x": 1080,
+      "y": 187,
+      "params": {
+        "min": 15000,
+        "max": 30000
+      }
+    }
+  ],
+  "links": [
+    [
+      "antiafk_t",
+      "out",
+      "antiafk_r",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_r",
+      "A",
+      "antiafk_u",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_r",
+      "B",
+      "antiafk_v",
+      "B",
+      "L"
+    ],
+    [
+      "antiafk_u",
+      "A",
+      "antiafk_w",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_u",
+      "B",
+      "antiafk_a",
+      "B",
+      "L"
+    ],
+    [
+      "antiafk_v",
+      "A",
+      "antiafk_s",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_v",
+      "B",
+      "antiafk_d",
+      "B",
+      "L"
+    ],
+    [
+      "antiafk_w",
+      "out",
+      "antiafk_z",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_a",
+      "out",
+      "antiafk_z",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_s",
+      "out",
+      "antiafk_z",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_d",
+      "out",
+      "antiafk_z",
+      "R",
+      "L"
+    ],
+    [
+      "antiafk_z",
+      "out",
+      "antiafk_r",
+      "T",
+      "T",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

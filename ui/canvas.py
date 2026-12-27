@@ -8,6 +8,7 @@ from ui.chrome import TOP
 from ui.nodes import Node, Link, wire, WORLD
 from ui.loop import Capsule, FLOW, loop_speed
 from ui.tooltip import tips
+from ui import physics
 
 HISTORY = 40
 
@@ -52,6 +53,7 @@ class Canvas(QGraphicsView):
         self.changed.connect(self.mark_rings)
 
     grid, step = True, 24
+    hud = staticmethod(lambda: [])  # экранные прямоугольники панелей; задаёт главное окно
 
     def use_opengl(self):
         """GPU-viewport; если OpenGL недоступен, остаётся обычный QWidget."""
@@ -127,12 +129,89 @@ class Canvas(QGraphicsView):
         self.nodes, self.drag, self.group, self.band = {}, None, None, None
         for d in graph["nodes"]:
             self._add(d)
+        if center:  # не при Ctrl+Z / Ctrl+Y: история восстанавливается как была
+            self.separate()
         for a, port, b, *sides in graph["links"]:
             self.scene().addItem(Link(self.nodes[a], port, self.nodes[b], *sides[:2], dict(sides[2]) if len(sides) > 2 else None))
         self.mark_rings()
         if center and self.nodes:
             self.centerOn(self.scene().itemsBoundingRect().center())
             self.keep_inside()
+
+    def get_exact_canvas_bounds(self):
+        """Всё видимое окно до самых краёв, в координатах сцены."""
+        e = physics.EDGE
+        r = QRectF(self.viewport().rect()).adjusted(e, e, -e, -e)
+        return self.viewportTransform().inverted()[0].mapRect(r)
+
+    def hud_zones(self):
+        """Запретные зоны панелей в координатах сцены, с учётом текущих панорамы и зума."""
+        inverse = self.viewportTransform().inverted()[0]
+        pad = physics.HUD_GAP / self.transform().m11() - physics.MIN_GAP  # на экране всегда HUD_GAP px
+        return [inverse.mapRect(QRectF(r)).adjusted(-pad, -pad, pad, pad) for r in self.hud()]
+
+    def obstacles(self, skip=()):
+        skip = set(skip)
+        return [n.card() for n in self.nodes.values() if n not in skip] + self.hud_zones()
+
+    def eject(self, rects, skip=()):
+        """Сдвиг до ближайшего свободного места в окне; за краем — только если окно заполнено."""
+        others = self.obstacles(skip)
+        if physics.free(rects, others):
+            return QPointF()
+        area = self.get_exact_canvas_bounds()
+        d = physics.nearest(rects[0], others, area) if len(rects) == 1 else None
+        for where in (area, None):
+            if d is None:
+                d = physics.find_offset(rects, others, where)
+        return d if d is not None else QPointF()
+
+    def node_at(self, pos):
+        return isinstance(self.itemAt(pos), Node)
+
+    def resolve_node_collision(self, origin, delta):
+        """origin: {нода: позиция в начале}. Двигает группу к цели, не ломая расстояний."""
+        nodes = list(origin)
+        rects = [n.card() for n in nodes]
+        if not physics.free(rects, self.hud_zones()):  # после панорамы ноды оказались под панелью
+            out = self.eject(rects, nodes)
+            for n in nodes:
+                n.setPos(n.pos() + out)
+        lead = nodes[0]
+        step = origin[lead] + delta - lead.pos()
+        d = physics.slide([n.card() for n in nodes], self.obstacles(nodes), step, self.get_exact_canvas_bounds())
+        for n in nodes:
+            n.setPos(n.pos() + d)
+
+    def place_node(self, node, pos):
+        node.setPos(node.clamp(pos))
+        node.setPos(node.pos() + self.eject([node.card()], [node]))
+
+    def separate(self):
+        """Разводит наложенные ноды из старых или чужих файлов."""
+        placed = []
+        for n in self.nodes.values():
+            if not physics.free([n.card()], placed):
+                d = physics.find_offset([n.card()], placed)
+                if d is not None:
+                    n.setPos(n.pos() + d)
+            placed.append(n.card())
+
+    def pull_inside(self):
+        """Выталкивает ноды из-под панелей и из-за краёв окна, если для них есть место."""
+        area, zones = self.get_exact_canvas_bounds(), self.hud_zones()
+        for n in self.nodes.values():
+            if not area.adjusted(-0.5, -0.5, 0.5, 0.5).contains(n.card()) or not physics.free([n.card()], zones):
+                d = physics.nearest(n.card(), self.obstacles([n]), area)
+                if d is not None:
+                    n.setPos(n.pos() + d)
+
+    def settle(self):
+        """Панели изменили размер: поправка не является действием пользователя."""
+        if self.idle:
+            self.pull_inside()
+            if self.current is not None and not self.batching:
+                self.current = self.snapshot()
 
     def mark_rings(self):
         """Все нити замкнутого контура получают ссылку на замыкающую нить."""
@@ -164,13 +243,14 @@ class Canvas(QGraphicsView):
         return node
 
     def spawn(self, kind, params=None, pos=None):
-        if pos is None:
-            pos = self.mapToScene(self.viewport().rect().center()) - QPointF(95, 40)
-            while any((n.pos() - pos).manhattanLength() < 20 for n in self.nodes.values()):
-                pos += QPointF(30, 30)
-        self._add({"id": uuid.uuid4().hex[:8], "type": kind, "x": pos.x(), "y": pos.y(), "params": params or {}})
-        node = list(self.nodes.values())[-1]
-        node.setPos(node.clamp(node.pos()))
+        auto = pos is None
+        if auto:
+            pos = self.mapToScene(self.viewport().rect().center())
+        node = self._add({"id": uuid.uuid4().hex[:8], "type": kind, "x": pos.x(), "y": pos.y(), "params": params or {}})
+        if auto:
+            pos = pos - QPointF(node.W / 2, node.H / 2)
+        self.place_node(node, pos)
+        self.reveal([node])
         self.changed.emit()
         return node
 
@@ -317,19 +397,10 @@ class Canvas(QGraphicsView):
 
     def drag_group(self, pos):
         start, origin, moved = self.group[:3]
-        nodes, z = list(origin), self.transform().m11()
         if (pos - start).manhattanLength() < 4 and not moved:
             return
         self.group[2] = True
-        r = QRectF()
-        for n, p in origin.items():
-            r = r.united(QRectF(p.x(), p.y(), n.W, n.H))
-        r, s = self.viewportTransform().mapRect(r), self.safe_rect()
-        d = pos - start
-        dx = max(min(s.left() - r.left(), 0), min(d.x(), max(s.right() - r.right(), 0)))
-        dy = max(min(s.top() - r.top(), 0), min(d.y(), max(s.bottom() - r.bottom(), 0)))
-        for n in nodes:
-            n.setPos(origin[n] + QPointF(dx, dy) / z)
+        self.resolve_node_collision(origin, QPointF(pos - start) / self.transform().m11())
 
     def port_at(self, pos):
         """Ближайший к курсору пин в радиусе 12 экранных px (не меньше самого кружка)."""
@@ -366,18 +437,29 @@ class Canvas(QGraphicsView):
         dy = s.top() - b.top() if b.top() < s.top() else min(0, s.bottom() - b.bottom())
         self.scroll_by(dx, dy)
 
+    def fit_view(self):
+        """Зум и панорама, при которых вся схема видна. Ноды не двигает."""
+        s, b = self.safe_rect(), self.bounds()
+        if not self.nodes or s.width() < 300 or s.height() < 200:
+            return
+        k = max(min(1, s.width() / b.width(), s.height() / b.height()), 0.45 / self.transform().m11())
+        if k < 1:
+            self.scale(k, k)
+        self.shift()
+
+    def reveal(self, nodes):
+        """Свободного места в окне не нашлось: отдаляем вид, а не накладываем ноды."""
+        area = self.get_exact_canvas_bounds().adjusted(-0.5, -0.5, 0.5, 0.5)
+        if not all(area.contains(n.card()) for n in nodes):
+            self.fit_view()
+
     def keep_inside(self):
         s = self.safe_rect()
         if not self.nodes or s.width() < 300 or s.height() < 200:
             return
         b = self.bounds()
-        k = max(min(1, s.width() / b.width(), s.height() / b.height()), 0.45 / self.transform().m11())
-        if k < 1:
-            self.scale(k, k)
-        self.shift()
-        if self.safe_rect().adjusted(-2, -2, 2, 2).contains(self.bounds()):  # большую схему не сжимаем
-            for n in self.nodes.values():
-                n.setPos(n.clamp(n.pos()))
+        self.fit_view()
+        self.pull_inside()
         if self.current is not None:  # подгонка под окно не является действием пользователя
             self.current = self.snapshot()
 
@@ -427,11 +509,15 @@ class Canvas(QGraphicsView):
         shift = bool(e.modifiers() & Qt.ShiftModifier)
         if e.button() == Qt.LeftButton:
             item = self.itemAt(pos)
-            if isinstance(item, Node) and (shift or not self.port_at(pos) and item.isSelected() and len(self.picked()) > 1):
+            add = shift or bool(e.modifiers() & Qt.ControlModifier)
+            if isinstance(item, Node) and (shift or not self.port_at(pos)):  # все ноды тащит одна физика
                 self.setFocus()
                 was = item.isSelected()
+                if not was and not add:
+                    self.scene().clearSelection()
                 item.setSelected(True)
-                self.group = [pos, {n: n.pos() for n in self.picked()}, False, item, shift, was]
+                grabbed = {item: item.pos(), **{n: n.pos() for n in self.picked()}}
+                self.group = [pos, grabbed, False, item, add, was]
                 return
             if shift and item is None:
                 self.setFocus()
@@ -583,16 +669,14 @@ class Canvas(QGraphicsView):
         r = QRectF()
         for n in nodes:
             r = r.united(QRectF(n.x(), n.y(), n.W, n.H))
-        t, z, s = self.viewportTransform(), self.transform().m11(), self.safe_rect()
-        r, step = t.mapRect(r), offset * z
+        area = self.get_exact_canvas_bounds()
 
-        def fit(lo, hi, low, high):  # сдвиг по одной оси в экранных px, вся группа остаётся в окне
-            d = step
-            if hi + d > high and lo - step >= low:  # у края копия уходит в другую сторону, а не на оригинал
-                d = -step
-            return max(low - lo, min(d, high - hi)) if hi - lo <= high - low else d
+        def step(lo, hi, low, high):  # у края копия уходит в другую сторону
+            return -offset if hi + offset > high and lo - offset >= low else offset
 
-        shift = QPointF(fit(r.left(), r.right(), s.left(), s.right()), fit(r.top(), r.bottom(), s.top(), s.bottom())) / z
+        shift = QPointF(step(r.left(), r.right(), area.left(), area.right()), step(r.top(), r.bottom(), area.top(), area.bottom()))
+        rects = [n.card().translated(shift) for n in nodes]
+        shift += self.eject(rects)  # вся группа ищет место единым блоком
         links = [l for l in reversed(self.links()) if l.src in nodes and l.dst in nodes]
         self.scene().clearSelection()
         clones = {}
@@ -604,6 +688,7 @@ class Canvas(QGraphicsView):
             clones[n].setSelected(True)
         for l in links:
             self.scene().addItem(Link(clones[l.src], l.port, clones[l.dst], l.ss, l.ds, copy.deepcopy(l.loop)))
+        self.reveal(clones.values())
         self.changed.emit()
 
     @property

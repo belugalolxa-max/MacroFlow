@@ -1,0 +1,154 @@
+{
+  "nodes": [
+    {
+      "id": "farm_t",
+      "type": "Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "hotkey": "F6",
+        "mode": "Press"
+      }
+    },
+    {
+      "id": "farm_c1",
+      "type": "Mouse Click",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 600,
+        "y": 400,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "farm_d1",
+      "type": "Delay",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "min": 800,
+        "max": 800
+      }
+    },
+    {
+      "id": "farm_c2",
+      "type": "Mouse Click",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 960,
+        "y": 540,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "farm_d2",
+      "type": "Delay",
+      "x": 810,
+      "y": 170,
+      "params": {
+        "min": 800,
+        "max": 800
+      }
+    },
+    {
+      "id": "farm_c3",
+      "type": "Mouse Click",
+      "x": 540,
+      "y": 170,
+      "params": {
+        "button": "Left",
+        "action": "Single",
+        "hold": 500,
+        "target": "Coords",
+        "x": 1300,
+        "y": 650,
+        "offset": 3,
+        "motion": "Instant",
+        "duration": 300,
+        "count": 1
+      }
+    },
+    {
+      "id": "farm_d3",
+      "type": "Delay",
+      "x": 270,
+      "y": 170,
+      "params": {
+        "min": 1200,
+        "max": 1200
+      }
+    }
+  ],
+  "links": [
+    [
+      "farm_t",
+      "out",
+      "farm_c1",
+      "R",
+      "L"
+    ],
+    [
+      "farm_c1",
+      "out",
+      "farm_d1",
+      "R",
+      "L"
+    ],
+    [
+      "farm_d1",
+      "out",
+      "farm_c2",
+      "R",
+      "L"
+    ],
+    [
+      "farm_c2",
+      "out",
+      "farm_d2",
+      "B",
+      "T"
+    ],
+    [
+      "farm_d2",
+      "out",
+      "farm_c3",
+      "L",
+      "R"
+    ],
+    [
+      "farm_c3",
+      "out",
+      "farm_d3",
+      "L",
+      "R"
+    ],
+    [
+      "farm_d3",
+      "out",
+      "farm_c1",
+      "T",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}

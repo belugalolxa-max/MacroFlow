@@ -1,7 +1,7 @@
 import ctypes, sys
 from ctypes import wintypes
 from PySide6.QtCore import Qt, QEvent, QPoint, QTimer
-from PySide6.QtGui import QPainter, QColor, QPen
+from PySide6.QtGui import QPainter, QColor, QPen, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 from ui.icons import icon
 from ui.tooltip import tip
@@ -72,10 +72,11 @@ class TitleBar(QWidget):
             side.setFixedWidth(200)
         a = QHBoxLayout(left); a.setContentsMargins(0, 0, 0, 0)
         logo = QLabel(); logo.setPixmap(QApplication.windowIcon().pixmap(20, 20))
-        a.addWidget(logo); a.addWidget(QLabel("MacroFlow")); a.addStretch()
+        name_label = QLabel("MacroFlow")
+        a.addWidget(logo); a.addWidget(name_label); a.addStretch()
         b = QHBoxLayout(right); b.setContentsMargins(0, 0, 0, 0); b.setSpacing(2)
         b.addStretch()
-        self.max_btn = None
+        self.max_btn, system, self.canvas, self.held = None, [], None, False
         for ico, slot, name in (("min", win.showMinimized, "win"), ("max", self.toggle, "win"), ("x", win.close, "close")):
             btn = QPushButton(icon=icon(ico), objectName=name)
             btn.setFixedSize(40, 32)
@@ -84,12 +85,15 @@ class TitleBar(QWidget):
             btn.setCursor(cur("hand"))
             btn.clicked.connect(lambda _=False, f=slot: f())
             b.addWidget(btn)
+            system.append(btn)
             if ico == "max":
                 self.max_btn = btn
         burger.setFixedSize(40, 32)
         self.burger, self.slot = burger, QWidget()  # место под ≡; сама кнопка лежит поверх в Shell
         self.slot.setFixedSize(40, 32)
         b.addWidget(self.slot)
+        # блоки, под которые не заезжают ноды; пустые промежутки между ними свободны
+        self.groups = [(logo, name_label), tuple(center), (*system, self.slot)]
         row.addWidget(left); row.addStretch()
         for w in center:
             row.addWidget(w)
@@ -98,18 +102,34 @@ class TitleBar(QWidget):
     def toggle(self):
         self.win.showNormal() if self.win.isFullScreen() or self.win.isMaximized() else self.win.showFullScreen()
 
+    def forward(self, e):
+        """Нода в пустом месте шапки должна браться мышью: событие уходит холсту."""
+        QApplication.sendEvent(self.canvas.viewport(), QMouseEvent(
+            e.type(), e.position(), e.globalPosition(), e.button(), e.buttons(), e.modifiers()))
+
     def mousePressEvent(self, e):
+        if self.held or self.canvas and self.canvas.node_at(e.position().toPoint()):
+            self.held = True
+            return self.forward(e)
         self.press = e.button() == Qt.LeftButton
 
     def mouseMoveEvent(self, e):
+        if self.held:
+            return self.forward(e)
         if self.press and not self.win.isFullScreen():
             self.press = False
             self.win.windowHandle().startSystemMove()
 
     def mouseReleaseEvent(self, e):
+        if self.held:
+            self.held = bool(e.buttons())
+            return self.forward(e)
         self.press = False
 
     def mouseDoubleClickEvent(self, e):
+        if self.canvas and self.canvas.node_at(e.position().toPoint()):
+            self.held = True
+            return self.forward(e)
         if e.button() == Qt.LeftButton:
             self.toggle()
 
@@ -122,6 +142,7 @@ class Shell(QWidget):
         self.box.setContentsMargins(0, 0, 0, 0)
         self.box.addWidget(canvas)
         title.setParent(self)
+        title.canvas = canvas
         title.burger.setParent(self)
         title.slot.installEventFilter(self)
         L, R, T_, B = Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge

@@ -1,13 +1,13 @@
 import os, re
 from pathlib import Path
 import cv2, numpy as np
-from PySide6.QtCore import Qt, QTimer, QDir, QStandardPaths, QPoint, QRectF
+from PySide6.QtCore import Qt, QTimer, QDir, QStandardPaths, QPoint, QRectF, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QImage, QPixmap, QPainter, QColor, QRegion
 from PySide6.QtWidgets import *
 from ui.icons import icon
 from ui.i18n import T
 from ui.cursor import cur
-from core.templates import TEMPLATES, used_keys, free_key
+from core.templates import TEMPLATES, used_keys, free_key, CATEGORIES, CATEGORY
 
 BASE = QColor("#16181D")
 SHADE = QColor(12, 14, 18, 150)
@@ -227,44 +227,115 @@ QPushButton#template:hover{background:rgba(255,255,255,22)}
 QPushButton#template:checked{background:rgba(56,189,248,30);border:1px solid #38BDF8}
 QPushButton#template QLabel{background:transparent;border:0}"""
 
+SCROLL = """QScrollArea,QWidget#cards{background:transparent;border:0}
+QScrollBar:vertical{background:transparent;width:8px;margin:0}
+QScrollBar::handle:vertical{background:rgba(255,255,255,45);border-radius:4px;min-height:36px}
+QScrollBar::handle:vertical:hover{background:#38BDF8}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical{background:transparent}"""
+CHIP = "QPushButton{padding:4px 14px;border-radius:11px}QPushButton:checked{background:rgba(56,189,248,45);border:1px solid #38BDF8}"
+
+class SmoothScroll(QScrollArea):
+    def __init__(self):
+        super().__init__(widgetResizable=True, frameShape=QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setStyleSheet(SCROLL)
+        self.anim = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
+        self.anim.setDuration(180)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def wheelEvent(self, e):
+        if e.pixelDelta().y():  # тачпад прокручивает плавно сам
+            return super().wheelEvent(e)
+        bar = self.verticalScrollBar()
+        base = self.anim.endValue() if self.anim.state() == QPropertyAnimation.Running else bar.value()
+        self.anim.stop()
+        self.anim.setStartValue(bar.value())
+        self.anim.setEndValue(max(0, min(bar.maximum(), base - e.angleDelta().y())))
+        self.anim.start()
+
 class NewMacroDialog(Modal):
     """Имя и шаблон нового макроса. done(name, kind, key)."""
     def __init__(self, win, macros, done):
-        super().__init__(win, T("New Macro"), 560, 370)
+        super().__init__(win, T("New Macro"), 860, 600)
         self.macros, self.done, self.typed = macros, done, False
+        self.cards, self.category, self.columns = [], "All", 0
         self.edit = QLineEdit(placeholderText=T("Macro name"))
         self.edit.textEdited.connect(lambda text: setattr(self, "typed", bool(text.strip())))
         self.edit.returnPressed.connect(self.accept)
         self.box.addWidget(self.edit)
         self.box.addWidget(QLabel(T("Choose Template")))
-        grid = QGridLayout(); grid.setSpacing(8)
+        chips, self.filters = QHBoxLayout(), QButtonGroup(self)
+        for name in CATEGORIES:
+            chip = self.button(T(name), lambda n=name: self.show_category(n))
+            chip.setCheckable(True); chip.setChecked(name == "All")
+            chip.setStyleSheet(CHIP); chip.setFocusPolicy(Qt.NoFocus)
+            self.filters.addButton(chip); chips.addWidget(chip)
+        chips.addStretch()
+        self.box.addLayout(chips)
+        holder = QWidget(objectName="cards")
+        self.grid = QGridLayout(holder); self.grid.setSpacing(8)
+        self.grid.setContentsMargins(0, 0, 4, 0); self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.scroll = SmoothScroll()
+        self.scroll.setWidget(holder)
         self.group, used = QButtonGroup(self), used_keys(macros, win.cfg)
         for i, (kind, ico, title, text, preferred) in enumerate(TEMPLATES):
             key = free_key(preferred, used) if preferred else ""
             card = self.button("", lambda k=kind, t=title, h=key: self.select(k, t, h))
             card.setObjectName("template"); card.setStyleSheet(CARD)
-            card.setCheckable(True); card.setFixedSize(262, 76)
+            card.setCheckable(True); card.setFixedHeight(92); card.setFocusPolicy(Qt.NoFocus)
             self.group.addButton(card)
             row = QHBoxLayout(card); row.setContentsMargins(10, 8, 8, 8); row.setSpacing(10)
             image = QLabel(); image.setPixmap(icon(ico, "#38BDF8").pixmap(24, 24))
             column = QVBoxLayout(); column.setSpacing(2)
-            name = QLabel(T(title)); name.setStyleSheet("font-weight:600")
-            about = QLabel(T(text).format(key=key or "—")); about.setStyleSheet("font-size:11px;color:#9aa3b5")
+            name = QLabel(T(title), wordWrap=True); name.setStyleSheet("font-weight:600")
+            about = QLabel(T(text).format(key=key or "—"), wordWrap=True); about.setStyleSheet("font-size:11px;color:#9aa3b5")
             column.addWidget(name); column.addWidget(about)
             row.addWidget(image); row.addLayout(column, 1)
             for part in (image, name, about):
                 part.setAttribute(Qt.WA_TransparentForMouseEvents)
-            grid.addWidget(card, i // 2, i % 2)
+            self.cards.append((kind, card, (kind, title, key)))
             if kind == "empty":
                 card.setChecked(True)
-        self.box.addLayout(grid)
+        self.box.addWidget(self.scroll, 1)
         self.note = QLabel()
         self.box.addWidget(self.note)
         row = QHBoxLayout(); row.addStretch()
         row.addWidget(self.button(T("Cancel"), self.close_panel))
         row.addWidget(self.button(T("Create"), self.accept))
-        self.box.addStretch(); self.box.addLayout(row)
+        self.box.addLayout(row)
+        self.fit()
         self.select("empty", "Empty Canvas", "")
+
+    def fit(self):
+        """Размер окна выбора и число колонок под текущее окно программы."""
+        w, h = min(860, self.win.width() - 32), min(620, self.win.height() - 32)
+        self.card.setFixedSize(w, h)
+        self.columns = 3 if w >= 800 else 2
+        self.card_width = (w - 60) // self.columns
+        self.show_category(self.category)
+        Modal.resizeEvent(self, None)
+
+    def show_category(self, name):
+        self.category = name
+        for _, card, _ in self.cards:
+            self.grid.removeWidget(card)
+            card.hide()
+        shown = [c for c in self.cards if name == "All" or CATEGORY[c[0]] == name]
+        for i, (_, card, _) in enumerate(shown):
+            card.setFixedWidth(self.card_width)
+            self.grid.addWidget(card, i // self.columns, i % self.columns)
+            card.show()
+        self.scroll.verticalScrollBar().setValue(0)
+        if shown and hasattr(self, "kind") and self.kind not in [c[0] for c in shown]:
+            shown[0][1].setChecked(True)  # нельзя создать шаблон, которого не видно
+            self.select(*shown[0][2])
+
+    def resizeEvent(self, e):
+        if getattr(self, "cards", None):
+            self.fit()
+        else:
+            super().resizeEvent(e)
 
     def select(self, kind, title, key):
         self.kind, self.key = kind, key

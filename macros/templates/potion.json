@@ -1,0 +1,130 @@
+{
+  "nodes": [
+    {
+      "id": "potion_t",
+      "type": "Pixel Trigger",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "x": 200,
+        "y": 1000,
+        "color": "#1a1a1a",
+        "tolerance": 25
+      }
+    },
+    {
+      "id": "potion_c",
+      "type": "Pixel Color Check",
+      "x": 270,
+      "y": 0,
+      "params": {
+        "x": 200,
+        "y": 1000,
+        "color": "#1a1a1a",
+        "tolerance": 25
+      }
+    },
+    {
+      "id": "potion_cd",
+      "type": "Cooldown",
+      "x": 540,
+      "y": 0,
+      "params": {
+        "seconds": 3
+      }
+    },
+    {
+      "id": "potion_k",
+      "type": "Key Press",
+      "x": 810,
+      "y": 0,
+      "params": {
+        "key": "1",
+        "action": "Press",
+        "min": 40,
+        "max": 90
+      }
+    },
+    {
+      "id": "potion_d",
+      "type": "Delay",
+      "x": 810,
+      "y": 204,
+      "params": {
+        "min": 100,
+        "max": 100
+      }
+    },
+    {
+      "id": "potion_n",
+      "type": "Delay",
+      "x": 540,
+      "y": 204,
+      "params": {
+        "min": 100,
+        "max": 100
+      }
+    }
+  ],
+  "links": [
+    [
+      "potion_t",
+      "out",
+      "potion_c",
+      "R",
+      "L"
+    ],
+    [
+      "potion_c",
+      "True",
+      "potion_cd",
+      "R",
+      "L"
+    ],
+    [
+      "potion_cd",
+      "True",
+      "potion_k",
+      "R",
+      "L"
+    ],
+    [
+      "potion_cd",
+      "False",
+      "potion_n",
+      "B",
+      "T"
+    ],
+    [
+      "potion_k",
+      "out",
+      "potion_d",
+      "B",
+      "T"
+    ],
+    [
+      "potion_d",
+      "out",
+      "potion_c",
+      "B",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ],
+    [
+      "potion_n",
+      "out",
+      "potion_c",
+      "L",
+      "B",
+      {
+        "mode": "inf",
+        "count": 1,
+        "delay": 0
+      }
+    ]
+  ]
+}
